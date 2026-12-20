@@ -50,6 +50,13 @@ h1{font-size:20px;margin:0}
 .exr{display:flex;align-items:center;gap:8px;font-size:14px;background:var(--bg);border-radius:8px;padding:6px 8px;color:var(--ink)}
 .exr span{flex:1}
 .exr button{border:0;background:none;color:#d64545;font-size:20px;cursor:pointer}
+#plist{max-height:55vh;overflow-y:auto}
+.slot{align-items:flex-start}
+.slot .sf{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:6px;min-width:0}
+.slot .sf input,.slot .sf textarea{padding:6px 8px;font:inherit;font-size:15px}
+.slot .sf textarea{border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);resize:none;width:100%}
+.slot .sf .sn,.slot .sf [data-f=date]{grid-column:1/-1}
+.slot.off .sf{opacity:.45}
 fieldset.ex{border:1px solid var(--line);border-radius:10px;padding:10px;margin:0;display:grid;gap:8px}
 fieldset.ex legend{font-size:13px;color:var(--mute);padding:0 6px}
 .nx{display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
@@ -178,6 +185,7 @@ dialog h3{margin:0 0 12px}
     <h3 id="ptitle">Piano di studio</h3>
     <div class="sub" id="psum"></div>
     <div class="exl" id="plist"></div>
+    <div class="err" id="perr"></div>
     <div class="acts">
       <button type="button" class="btn" id="pskip">Salta</button>
       <button type="button" class="btn p" id="pok">Aggiungi al planner</button>
@@ -453,8 +461,8 @@ function suggest(ex,M,mat,teoShare){
     }
     if(!found)continue;
     extra.push({date:found.di,s:found.st,e:found.st+dur});
-    const kind=i===n-1?'Ripasso':(ex.e&&ex.p?(i<nTeo?'Studio teoria':'Esercizi'):(ex.e?'Esercizi':'Studio'));
-    out.items.push({id:uid(),d:(found.day.getDay()+6)%7,date:found.di,s:hm(found.st),e:hm(found.st+dur),n:`${kind} ${mat}`,c:'studio'});
+    const kind=i<n-1&&ex.e&&(!ex.p||i>=nTeo)?'Esercizi':'Studio';   // l'ultima sessione è sempre di studio
+    out.items.push({id:uid(),d:(found.day.getDay()+6)%7,date:found.di,s:hm(found.st),e:hm(found.st+dur),n:`${kind} ${mat} per ${tipoEx(ex.t).toLowerCase()} del ${ex.date.slice(8)}/${ex.date.slice(5,7)}`,c:'studio'});
   }
   out.items.sort((a,b)=>a.date.localeCompare(b.date)||a.s.localeCompare(b.s));
   return out;
@@ -476,14 +484,29 @@ function openPlan(ex,target){
     sum+=planItems.length<r.n?`, ma ne servirebbero ${r.n}: valuta di ridurre altri impegni o di cominciare prima.`:'.';
   }
   $('psum').textContent=sum;
-  $('plist').innerHTML=planItems.map((x,i)=>`<label class="exr"><input type="checkbox" checked data-pi="${i}" style="width:20px;height:20px;flex:none;padding:0"><span><b>${fmtDate(x.date)}</b> · ${x.s}–${x.e}<br>${esc(x.n)}</span></label>`).join('');
+  // ogni slot proposto si può modificare (titolo, giorno, orario) prima di aggiungerlo
+  $('plist').innerHTML=planItems.map((x,i)=>`<div class="exr slot"><input type="checkbox" checked data-pi="${i}" aria-label="Aggiungi questo slot" style="width:20px;height:20px;flex:none;padding:0;margin-top:8px"><div class="sf">
+    <textarea class="sn" data-f="n" rows="2" aria-label="Titolo">${esc(x.n)}</textarea>
+    <input type="date" data-f="date" value="${x.date}" aria-label="Giorno">
+    <input type="time" data-f="s" value="${x.s}" step="300" aria-label="Inizio">
+    <input type="time" data-f="e" value="${x.e}" step="300" aria-label="Fine"></div></div>`).join('');
+  $('perr').textContent='';
   $('pok').style.display=planItems.length?'':'none';
   $('pskip').textContent=planItems.length?'Salta':'Chiudi';
   $('pdlg').showModal();
 }
 $('pskip').onclick=()=>$('pdlg').close();
+$('plist').addEventListener('change',e=>{const c=e.target.closest('[data-pi]');if(c)c.parentNode.classList.toggle('off',!c.checked)});
 $('pok').onclick=()=>{
-  const sel=[...document.querySelectorAll('#plist [data-pi]')].filter(c=>c.checked).map(c=>planItems[+c.dataset.pi]);
+  const sel=[];
+  for(const c of document.querySelectorAll('#plist [data-pi]')){
+    if(!c.checked)continue;
+    const f=k=>c.parentNode.querySelector(`[data-f="${k}"]`).value,x=planItems[+c.dataset.pi];
+    const o={n:f('n').trim()||x.n,date:f('date'),s:f('s'),e:f('e')};
+    if(!o.date||!o.s||!o.e){$('perr').textContent='Completa giorno e orario di ogni slot scelto.';return}
+    if(mins(o.e)<=mins(o.s)){$('perr').textContent=`"${o.n}": l'ora di fine deve essere dopo l'inizio.`;return}
+    sel.push({...x,...o,d:(new Date(o.date+'T12:00').getDay()+6)%7});
+  }
   sel.forEach(x=>S.ev.push(x));
   if(sel.length){save();render()}
   $('pdlg').close();
