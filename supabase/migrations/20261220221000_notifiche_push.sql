@@ -26,7 +26,7 @@ alter table public.push_config enable row level security;
 revoke all on public.push_config from anon, authenticated;
 insert into public.push_config(k, v) values ('cron_secret', encode(extensions.gen_random_bytes(24), 'hex'));
 
--- ogni ora: la funzione decide se è il momento (18 o 7, ora di Roma)
+-- ogni ora: la funzione decide se è il momento (15 o 7, ora di Roma)
 select cron.schedule('promemoria-push-orario', '0 * * * *', $$
   select net.http_post(
     url := 'https://aoecxsfdbdorwrfhzitx.supabase.co/functions/v1/promemoria-push',

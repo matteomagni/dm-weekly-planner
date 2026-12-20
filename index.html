@@ -576,8 +576,8 @@ $('tlist').addEventListener('click',e=>{
 /* ---- promemoria verifiche e interrogazioni ----
    1) nell'app: in alto compaiono le verifiche di oggi e dei prossimi PREAVVISO_GIORNI giorni;
    2) sul telefono: il file .ics mette la verifica nel Calendario con due avvisi
-      (la sera prima alle AVVISO_SERA e la mattina alle AVVISO_MATTINA), così la notifica arriva anche ad app chiusa. */
-const PREAVVISO_GIORNI=3, AVVISO_SERA='18:00', AVVISO_MATTINA='07:00';
+      (alle AVVISO_POMERIGGIO, 3, 2 e 1 giorno prima, e la mattina alle AVVISO_MATTINA), così la notifica arriva anche ad app chiusa. */
+const PREAVVISO_GIORNI=3, AVVISO_POMERIGGIO='15:00', AVVISO_MATTINA='07:00', GIORNI_PRIMA=[3,2,1];
 function promemoria(oggiS){
   const lim=iso(addDays(new Date(oggiS+'T12:00'),PREAVVISO_GIORNI));
   const quando=s=>{const n=Math.round((new Date(s+'T12:00')-new Date(oggiS+'T12:00'))/864e5);return n===0?'Oggi':n===1?'Domani':`Tra ${n} giorni`};
@@ -597,7 +597,7 @@ function icsEvento(e){
   return ['BEGIN:VEVENT',`UID:${e.id}@dm-weekly-planner`,`DTSTAMP:${stamp}`,
     `DTSTART:${icsDt(e.date,v.s)}`,`DTEND:${icsDt(e.date,v.e)}`,`SUMMARY:${icsTxt(tit)}`,
     ...(det?[`DESCRIPTION:${icsTxt(det)}`]:[]),
-    ...avviso(24*60-mins(AVVISO_SERA)+st,`Domani: ${tit}`),
+    ...GIORNI_PRIMA.flatMap(n=>avviso(n*24*60-mins(AVVISO_POMERIGGIO)+st,`${n===1?'Domani':'Tra '+n+' giorni'}: ${tit}`)),
     ...avviso(st-mins(AVVISO_MATTINA),`Oggi: ${tit}`),
     'END:VEVENT'];
 }
@@ -617,8 +617,8 @@ $('calall').onclick=()=>{const o=iso(new Date());scaricaIcs(S.exam.filter(e=>e.d
 
 /* ---- notifiche push sul telefono ----
    Il telefono si iscrive (service worker sw.js) e l'iscrizione va in public.planner_push, legata al codice di sincronizzazione.
-   La funzione Supabase promemoria-push, chiamata ogni ora da pg_cron, manda la notifica alle 18 per le verifiche
-   di domani e alle 7 per quelle di oggi. La chiave pubblica VAPID la fornisce la funzione stessa. */
+   La funzione Supabase promemoria-push, chiamata ogni ora da pg_cron, manda la notifica alle 15 per le verifiche
+   dei prossimi 3 giorni e alle 7 per quelle di oggi. La chiave pubblica VAPID la fornisce la funzione stessa. */
 const FN_PUSH=CFG.url+'/functions/v1/promemoria-push';
 const pushOk='serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
 const b64u=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');return Uint8Array.from(atob(s+'='.repeat((4-s.length%4)%4)),c=>c.charCodeAt(0))};

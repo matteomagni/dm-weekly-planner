@@ -30,6 +30,16 @@ e va indietro, con una sessione al giorno di al massimo 2 ore, saltando domenich
 Prima di aggiungerle si possono modificare titolo, giorno e orario di ogni sessione.
 Le costanti sono in `index.html` (`MIN_PAGINA`, `MIN_ESERCIZIO`, `MAX_GIORNO`, `FINESTRE`).
 
+## Promemoria e notifiche
+
+- In alto compaiono le verifiche di oggi e dei 3 giorni successivi.
+- **Notifiche push (Android, Chrome):** in "Da fare" tocca "🔔 Attiva notifiche" e permetti le notifiche
+  (serve il codice di sincronizzazione). Arriva subito una notifica di prova. Poi arrivano avvisi alle 15
+  tre giorni, due giorni e un giorno prima di ogni verifica, e alle 7 del giorno stesso, anche con il browser chiuso.
+  Conviene aggiungere il planner alla schermata Home (menu ⋮ → "Installa app").
+- In alternativa, il pulsante 📅 mette una verifica nel calendario del telefono con gli stessi avvisi.
+- L'invio lo fa la funzione Supabase `promemoria-push` (in `supabase/functions/`), chiamata ogni ora da pg_cron.
+
 ## Orario e dati iniziali
 
 L'orario scolastico e gli allenamenti di calcio sono inseriti la prima volta che la pagina si apre
