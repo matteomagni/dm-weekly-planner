@@ -24,7 +24,7 @@ e in copia nel `localStorage` del browser, così l'app funziona anche offline.
 ## Piano di studio
 
 Quando si inserisce una verifica o un'interrogazione si indicano pagine ed esercizi da fare.
-L'app stima il tempo (6 min a pagina, 10 min a esercizio, +20% per l'interrogazione) e propone sessioni
+L'app stima il tempo (20 min a pagina, 10 min a esercizio, +20% per l'interrogazione) e propone sessioni
 negli spazi liberi prima della data, evitando lezioni, allenamenti e impegni, con un ripasso il giorno prima
 se possibile. Le costanti sono in `index.html` (`MIN_PAGINA`, `MIN_ESERCIZIO`, `FINESTRE`).
 

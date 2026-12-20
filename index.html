@@ -404,7 +404,7 @@ $('xt').addEventListener('change',()=>{$('xwork').style.display=$('xt').value?''
 $('fd').addEventListener('change',()=>{$('xd').value=iso(dateOf(+$('fd').value))});
 
 /* ---- piano di studio suggerito ---- */
-const MIN_PAGINA=6,MIN_ESERCIZIO=10;      // minuti stimati
+const MIN_PAGINA=20,MIN_ESERCIZIO=10;      // minuti stimati
 const materia=n=>n.replace(/\s*\(.*\)\s*$/,'');
 const hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
 const fmtDur=m=>m>=60?`${Math.floor(m/60)} h${m%60?' '+m%60+' min':''}`:`${m} min`;
