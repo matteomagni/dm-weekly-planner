@@ -418,7 +418,7 @@ const hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2
 const fmtDur=m=>m>=60?`${Math.floor(m/60)} h${m%60?' '+m%60+' min':''}`:`${m} min`;
 const FINESTRE=d=>d===6?[[540,750],[900,1200]]:[[900,1260]];
 const finestre=(d,di)=>{const w=FINESTRE(d).slice();if(d!==6&&isOff(di))w.unshift([540,750]);return w};   // quando si può studiare (minuti dalla mezzanotte)
-function suggest(ex,M,mat,teoShare){
+function suggest(ex,M,mat){
   const t0=new Date(now);t0.setHours(0,0,0,0);
   const te=new Date(ex.date+'T12:00');te.setHours(0,0,0,0);
   const days=[];for(let d=new Date(t0);d<te;d=addDays(d,1))days.push(new Date(d));
@@ -445,7 +445,6 @@ function suggest(ex,M,mat,teoShare){
     }
     return null;
   };
-  let nTeo=Math.round((n-1)*teoShare);if(!ex.e)nTeo=n-1;if(!ex.p)nTeo=0;
   for(let i=0;i<n;i++){
     const base=Math.round(i*(k-1)/(n-1));
     const order=[];for(let o=0;o<k;o++)[base-o,base+o].forEach(x=>{if(x>=0&&x<k&&!order.includes(x))order.push(x)});
@@ -461,8 +460,7 @@ function suggest(ex,M,mat,teoShare){
     }
     if(!found)continue;
     extra.push({date:found.di,s:found.st,e:found.st+dur});
-    const kind=i<n-1&&ex.e&&(!ex.p||i>=nTeo)?'Esercizi':'Studio';   // l'ultima sessione è sempre di studio
-    out.items.push({id:uid(),d:(found.day.getDay()+6)%7,date:found.di,s:hm(found.st),e:hm(found.st+dur),n:`${kind} ${mat} per ${tipoEx(ex.t).toLowerCase()} del ${ex.date.slice(8)}/${ex.date.slice(5,7)}`,c:'studio'});
+    out.items.push({id:uid(),d:(found.day.getDay()+6)%7,date:found.di,s:hm(found.st),e:hm(found.st+dur),n:`Studio ${mat} per ${tipoEx(ex.t).toLowerCase()} del ${ex.date.slice(8)}/${ex.date.slice(5,7)}`,c:'studio'});
   }
   out.items.sort((a,b)=>a.date.localeCompare(b.date)||a.s.localeCompare(b.s));
   return out;
@@ -472,7 +470,7 @@ function openPlan(ex,target){
   const mat=materia(target.n);
   const pm=ex.p*MIN_PAGINA,em=ex.e*MIN_ESERCIZIO;
   let M=pm+em;if(ex.t==='interr')M=Math.round(M*1.2);M=Math.max(30,M);
-  const r=suggest(ex,M,mat,(pm+em)?pm/(pm+em):1);
+  const r=suggest(ex,M,mat);
   planItems=r.items;
   $('ptitle').textContent=`Come prepararti: ${tipoEx(ex.t).toLowerCase()} di ${mat}`;
   const lavoro=[ex.p?ex.p+' pagine':'',ex.e?ex.e+' esercizi':''].filter(Boolean).join(' e ');
