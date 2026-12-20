@@ -16,10 +16,10 @@ Planner settimanale per telefono, per un ragazzo delle superiori. Italiano ovunq
 - Giorni senza scuola: festività italiane calcolate in `festa()` (Pasqua inclusa), più `S.noSchool` / `S.forceSchool` impostati dall'utente.
 - Piano di studio: `suggest()` e `openPlan()` stimano il tempo (`MIN_PAGINA`, `MIN_ESERCIZIO`) e cercano spazi liberi dentro `FINESTRE`.
 - Promemoria verifiche: `promemoria()` mostra in alto quelle dei prossimi `PREAVVISO_GIORNI` giorni; `scaricaIcs()` crea un file .ics
-  con due avvisi (sera prima `AVVISO_SERA`, mattina `AVVISO_MATTINA`) da aggiungere al Calendario del telefono.
+  con avvisi alle `AVVISO_POMERIGGIO` 3, 2 e 1 giorno prima (`GIORNI_PRIMA`) e alle `AVVISO_MATTINA` del giorno stesso da aggiungere al Calendario del telefono.
 - Notifiche push (Android/Chrome): pulsante "Attiva notifiche" → `sw.js` + iscrizione in `public.planner_push` (RLS col codice).
   La funzione Supabase `promemoria-push` (sorgente in `supabase/functions/`, `verify_jwt` disattivato, fa i suoi controlli)
-  è chiamata ogni ora da pg_cron e invia alle 18 (verifiche di domani) e alle 7 (di oggi), ora di Roma.
+  è chiamata ogni ora da pg_cron e invia alle 15 (verifiche tra 1, 2 e 3 giorni) e alle 7 (di oggi), ora di Roma.
   Chiavi VAPID e segreto del cron stanno in `public.push_config` (nessuna policy: solo service role), mai nel repository.
 - Interfaccia: pagine affiancate con scorrimento (`#pager`), barra dei giorni in alto (`#nav`), settimana selezionabile con ‹ ›.
 
