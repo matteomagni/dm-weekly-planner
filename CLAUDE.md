@@ -1,0 +1,30 @@
+# DM Weekly Planner
+
+Planner settimanale per telefono, per un ragazzo delle superiori. Italiano ovunque (testi, commenti, commit).
+
+## Struttura
+- `index.html`: tutta l'app (HTML, CSS e JS in un solo file, nessuna build, nessuna dipendenza).
+- `README.md`: descrizione per le persone.
+
+## Come funziona
+- Stato in un oggetto `S`: `ev` (impegni settimanali ricorrenti, o singoli se hanno `date`), `todo`, `exam`
+  (verifiche/interrogazioni legate a una lezione e a una data), `hide`, `noSchool`, `forceSchool`.
+- Gli impegni si ripetono ogni settimana per giorno (`d`: 0 = lunedì … 6 = domenica). Un impegno con `date` compare solo in quel giorno.
+- `vis(x)` decide se un impegno è visibile nella settimana mostrata (date singole, giorni senza scuola, festività).
+- Giorni senza scuola: festività italiane calcolate in `festa()` (Pasqua inclusa), più `S.noSchool` / `S.forceSchool` impostati dall'utente.
+- Piano di studio: `suggest()` e `openPlan()` stimano il tempo (`MIN_PAGINA`, `MIN_ESERCIZIO`) e cercano spazi liberi dentro `FINESTRE`.
+- Interfaccia: pagine affiancate con scorrimento (`#pager`), barra dei giorni in alto (`#nav`), settimana selezionabile con ‹ ›.
+
+## Dati e sincronizzazione
+- Copia locale in `localStorage` (chiave `planner-settimanale-v1`); copia online su Supabase.
+- Supabase: progetto "DM Weekly Planner" (ref `aoecxsfdbdorwrfhzitx`), tabella `public.planner_state` (`id` text, `data` jsonb, `updated_at`).
+- Nessun login: la riga è identificata da un **codice segreto** che deve restare fuori dal repository (che è pubblico).
+  Le policy RLS lo confrontano con l'header `x-planner-key`. Il codice si inserisce dalla pagina ("Codice di sincronizzazione") o con `#k=CODICE`.
+- Vince l'ultimo salvataggio (`S.ts`). Il seeding iniziale (orario, calcio) non deve aggiornare `S.ts`: usa `saveLocal()`, non `save()`.
+- L'URL del progetto e la chiave pubblica nel file sono pubblici per natura.
+
+## Regole
+- Mai scrivere nel repository il codice segreto di sincronizzazione, password o chiavi di servizio.
+- Dopo ogni modifica al JS: controllare la sintassi (`node --check` sullo script estratto) e provare la pagina, per esempio con jsdom.
+- Pubblicazione: GitHub Pages dal ramo `main`, https://matteomagni.github.io/dm-weekly-planner/
+- Orario scolastico, allenamenti e vacanze sono dati dell'utente: non cambiarli senza chiedere.

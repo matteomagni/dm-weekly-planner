@@ -37,6 +37,7 @@ h1{font-size:20px;margin:0}
 .chip.off{opacity:.4}
 .chip span{color:var(--mute)}
 </style>
+<style>.tab.off:not(.on) b{color:#d64545}</style>
 <div class="wrap">
 <style>
 .wk{display:flex;align-items:center;gap:8px;margin-top:10px}
@@ -150,6 +151,15 @@ dialog h3{margin:0 0 12px}
     </div>
   </form>
 </dialog>
+<dialog id="vdlg">
+  <form class="f" id="vform" method="dialog">
+    <h3>Vacanze scolastiche</h3>
+    <div class="sub">Nei giorni scelti le lezioni spariscono dalla mattina. Le festività italiane sono già escluse; il santo patrono della tua città no.</div>
+    <div class="row"><label>Dal <input type="date" id="vfrom"></label><label>Al (incluso) <input type="date" id="vto"></label></div>
+    <div class="err" id="vferr"></div>
+    <div class="acts"><button type="button" class="btn" id="vx">Annulla</button><button type="submit" class="btn p">Segna</button></div>
+  </form>
+</dialog>
 <dialog id="kdlg">
   <form class="f" id="kform" method="dialog">
     <h3>Codice di sincronizzazione</h3>
@@ -182,7 +192,7 @@ const BREVI=['Lun','Mar','Mer','Gio','Ven','Sab','Dom'];
 const CAT={scuola:{n:'Scuola'},sport:{n:'Sport'},studio:{n:'Studio'},fun:{n:'Fun'},altro:{n:'Impegni'}};
 const KEY='planner-settimanale-v1';
 const FINE_SCUOLA='14:00'; // prima = mattina, dopo = dopo scuola
-let S={ev:[],todo:[],hide:{},exam:[]};
+let S={ev:[],todo:[],hide:{},exam:[],noSchool:[],forceSchool:[]};
 try{const r=localStorage.getItem(KEY);if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
 const saveLocal=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const save=()=>{S.ts=Date.now();saveLocal();push()};
@@ -214,7 +224,7 @@ async function pull(){
     if(!r.ok)throw new Error(r.status);
     const j=await r.json(),rm=j[0]&&j[0].data;
     if(rm&&rm.ts&&rm.ts>(S.ts||0)){
-      S=Object.assign({ev:[],todo:[],hide:{},exam:[]},rm);saveLocal();render();synced=true;status('☁ Sincronizzato');
+      S=Object.assign({ev:[],todo:[],hide:{},exam:[],noSchool:[],forceSchool:[]},rm);saveLocal();render();synced=true;status('☁ Sincronizzato');
     }else{synced=true;await doPush()}
   }catch(e){status('Offline: salvato solo su questo dispositivo')}
 }
@@ -259,9 +269,9 @@ const mese=d=>d.toLocaleDateString('it-IT',{month:'short'});
 const fmtDate=s=>new Date(s+'T12:00').toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'});
 const tipoEx=t=>t==='interr'?'Interrogazione':'Verifica';
 function buildNav(){
-  $('nav').innerHTML=GIORNI.map((g,d)=>`<button class="tab ${d===todayIdx&&weekOff===0?'today':''}" data-go="${d}"><small>${BREVI[d]}</small><b>${dateOf(d).getDate()}</b></button>`).join('')+
+  $('nav').innerHTML=GIORNI.map((g,d)=>`<button class="tab ${d===todayIdx&&weekOff===0?'today':''} ${festa(iso(dateOf(d)))?'off':''}" data-go="${d}"><small>${BREVI[d]}</small><b>${dateOf(d).getDate()}</b></button>`).join('')+
     `<button class="tab todo-t" data-go="7"><small>Lista</small><b>Da fare</b></button>`;
-  GIORNI.forEach((g,d)=>{const x=dateOf(d);$('h'+d).textContent=`${g} ${x.getDate()} ${mese(x)}`+(weekOff===0&&d===todayIdx?' · oggi':'')});
+  GIORNI.forEach((g,d)=>{const x=dateOf(d);const fe=festa(iso(x));$('h'+d).textContent=`${g} ${x.getDate()} ${mese(x)}`+(fe?' · '+fe:'')+(weekOff===0&&d===todayIdx?' · oggi':'')});
   const a=dateOf(0),b=dateOf(6);
   const dates=a.getMonth()===b.getMonth()?`${a.getDate()}–${b.getDate()} ${mese(b)}`:`${a.getDate()} ${mese(a)} – ${b.getDate()} ${mese(b)}`;
   const p=weekOff===0?'Questa settimana':weekOff===1?'Prossima settimana':weekOff===-1?'Settimana scorsa':'Tocca per tornare a oggi';
@@ -270,7 +280,7 @@ function buildNav(){
 }
 $('pager').innerHTML=GIORNI.map((g,d)=>`<section class="panel" id="p${d}" aria-label="${g}">
   <h2 id="h${d}"></h2>
-  <div class="part"><div class="ph"><h3>${d===6?'Mattina':'Mattina · scuola'}</h3><button class="add" data-add="${d}" data-part="m">+ Aggiungi</button></div><div id="m${d}"></div></div>
+  <div class="part"><div class="ph"><h3>${d===6?'Mattina':'Mattina · scuola'}</h3><div style="display:flex;gap:6px">${d<6?`<button class="add" data-off="${d}" id="off${d}">Niente scuola</button>`:''}<button class="add" data-add="${d}" data-part="m">+ Aggiungi</button></div></div><div id="m${d}"></div></div>
   <div class="part"><div class="ph"><h3>${d===6?'Pomeriggio':'Dopo scuola'}</h3><button class="add" data-add="${d}" data-part="p">+ Aggiungi</button></div><div id="a${d}"></div></div>
   <div class="hint">${d<6?'Scorri di lato per il giorno dopo →':'Scorri di lato per la lista Da fare →'}</div>
 </section>`).join('')+`<section class="panel todo-wrap" id="p7" aria-label="Da fare">
@@ -286,7 +296,7 @@ $('pager').innerHTML=GIORNI.map((g,d)=>`<section class="panel" id="p${d}" aria-l
     <div id="tlist"></div>
   </div>
   <div class="part"><div class="ph"><h3>Strumenti</h3></div>
-    <div class="tools"><button class="btn" id="copia">Copia la settimana come testo</button><button class="btn" id="codice">Codice di sincronizzazione</button><button class="btn" id="svuota">Svuota tutto</button></div>
+    <div class="tools"><button class="btn" id="copia">Copia la settimana come testo</button><button class="btn" id="vac">Segna vacanze scolastiche</button><button class="btn" id="codice">Codice di sincronizzazione</button><button class="btn" id="svuota">Svuota tutto</button></div>
   </div>
 </section>`;
 
@@ -296,7 +306,32 @@ selOpt($('tc'),Object.entries(CAT).map(([k,v])=>[k,v.n]));
 selOpt($('fd'),GIORNI.map((g,i)=>[i,g]));
 
 /* ---- disegno dei contenuti ---- */
-const vis=x=>!x.date||x.date===iso(dateOf(x.d));
+/* ---- festività italiane e giorni senza scuola ---- */
+const FESTE={'01-01':'Capodanno','01-06':'Epifania','04-25':'Liberazione','05-01':'Festa del Lavoro','06-02':'Festa della Repubblica','08-15':'Ferragosto','11-01':'Ognissanti','12-08':'Immacolata','12-25':'Natale','12-26':'Santo Stefano'};
+function pasqua(y){
+  const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),
+        h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),
+        t=h+l-7*m+114;
+  return new Date(y,Math.floor(t/31)-1,(t%31)+1);
+}
+function festa(di){
+  if(FESTE[di.slice(5)])return FESTE[di.slice(5)];
+  const p=pasqua(+di.slice(0,4));
+  if(di===iso(p))return 'Pasqua';
+  if(di===iso(addDays(p,1)))return "Lunedì dell'Angelo";
+  return null;
+}
+const isOff=di=>S.forceSchool.includes(di)?false:(S.noSchool.includes(di)||!!festa(di));
+function toggleOff(di){
+  if(isOff(di)){S.noSchool=S.noSchool.filter(x=>x!==di);if(festa(di)&&!S.forceSchool.includes(di))S.forceSchool.push(di)}
+  else{S.forceSchool=S.forceSchool.filter(x=>x!==di);if(!festa(di)&&!S.noSchool.includes(di))S.noSchool.push(di)}
+  save();render();
+}
+const vis=x=>{
+  const di=iso(dateOf(x.d));
+  if(x.date)return x.date===di;
+  return !(x.c==='scuola'&&isOff(di));
+};
 const exFor=x=>S.exam.filter(e=>e.ev===x.id&&e.date===iso(dateOf(x.d)));
 const card=x=>{const ex=exFor(x);
   return `<button class="ev" style="--c:${colorVar(x.c)}" data-id="${x.id}"><div class="t">${x.s}–${x.e}</div><div class="n">${esc(x.n)}${ex.map(e=>`<span class="badge ${e.t==='interr'?'i':''}">${tipoEx(e.t)}</span>`).join('')}</div>${ex.some(e=>e.note)?`<div class="t">${esc(ex.map(e=>e.note).filter(Boolean).join(' · '))}</div>`:''}</button>`};
@@ -308,7 +343,10 @@ function render(){
   for(let d=0;d<7;d++){
     const l=S.ev.filter(x=>x.d===d&&!S.hide[x.c]&&vis(x)).sort((a,b)=>mins(a.s)-mins(b.s));
     const m=l.filter(x=>mins(x.s)<mins(FINE_SCUOLA)),a=l.filter(x=>mins(x.s)>=mins(FINE_SCUOLA));
-    $('m'+d).innerHTML=m.length?m.map(card).join(''):'<div class="vuoto">Libero</div>';
+    const di=iso(dateOf(d)),off=d<6&&isOff(di),fe=festa(di);
+    const note=off?`<div class="vuoto">Niente scuola${fe?' · '+esc(fe):''}</div>`:'';
+    $('m'+d).innerHTML=note+(m.length?m.map(card).join(''):(off?'':'<div class="vuoto">Libero</div>'));
+    if(d<6)$('off'+d).textContent=off?'Ripristina scuola':'Niente scuola';
     $('a'+d).innerHTML=a.length?a.map(card).join(''):'<div class="vuoto">Libero</div>';
   }
   const T=[...S.todo].sort((a,b)=>a.done-b.done||(a.d||'9').localeCompare(b.d||'9'));
@@ -370,7 +408,8 @@ const MIN_PAGINA=6,MIN_ESERCIZIO=10;      // minuti stimati
 const materia=n=>n.replace(/\s*\(.*\)\s*$/,'');
 const hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
 const fmtDur=m=>m>=60?`${Math.floor(m/60)} h${m%60?' '+m%60+' min':''}`:`${m} min`;
-const FINESTRE=d=>d===6?[[540,750],[900,1200]]:[[900,1260]];   // quando si può studiare (minuti dalla mezzanotte)
+const FINESTRE=d=>d===6?[[540,750],[900,1200]]:[[900,1260]];
+const finestre=(d,di)=>{const w=FINESTRE(d).slice();if(d!==6&&isOff(di))w.unshift([540,750]);return w};   // quando si può studiare (minuti dalla mezzanotte)
 function suggest(ex,M,mat,teoShare){
   const t0=new Date(now);t0.setHours(0,0,0,0);
   const te=new Date(ex.date+'T12:00');te.setHours(0,0,0,0);
@@ -384,9 +423,9 @@ function suggest(ex,M,mat,teoShare){
   const nowMin=Math.ceil((now.getHours()*60+now.getMinutes()+30)/15)*15;
   const slot=(day,di)=>{
     const dIdx=(day.getDay()+6)%7;
-    const busy=S.ev.filter(x=>x.d===dIdx&&(!x.date||x.date===di)).map(x=>[mins(x.s)-10,mins(x.e)+10])
+    const busy=S.ev.filter(x=>x.d===dIdx&&(!x.date||x.date===di)&&!(x.c==='scuola'&&!x.date&&isOff(di))).map(x=>[mins(x.s)-10,mins(x.e)+10])
       .concat(extra.filter(x=>x.date===di).map(x=>[x.s-15,x.e+15])).sort((a,b)=>a[0]-b[0]);
-    for(const [ws0,we] of FINESTRE(dIdx)){
+    for(const [ws0,we] of finestre(dIdx,di)){
       let cur=di===iso(t0)?Math.max(ws0,nowMin):ws0;
       const fit=(a,b)=>{const st=Math.ceil(a/15)*15;return st+dur<=b?st:null};
       for(const [bs,be] of busy){
@@ -481,6 +520,7 @@ $('form').addEventListener('submit',e=>{
 $('fdel').onclick=()=>{S.ev=S.ev.filter(x=>x.id!==editing);S.exam=S.exam.filter(x=>x.ev!==editing);save();render();$('dlg').close()};
 
 pager.addEventListener('click',e=>{
+  const o=e.target.closest('[data-off]');if(o)return toggleOff(iso(dateOf(+o.dataset.off)));
   const a=e.target.closest('[data-add]');if(a)return openDlg(null,+a.dataset.add,a.dataset.part);
   const v=e.target.closest('[data-id]');if(v)openDlg(S.ev.find(x=>x.id===v.dataset.id));
 });
@@ -526,6 +566,17 @@ $('kform').addEventListener('submit',e=>{
   if(!/^[\w-]{32,}$/.test(v)){$('kst').textContent='Codice non valido: controlla di averlo copiato tutto.';return}
   try{localStorage.setItem('planner-token',v)}catch(x){}
   CFG.token=v;synced=false;$('kdlg').close();status('Sincronizzazione…');pull();
+});
+$('vac').onclick=()=>{$('vferr').textContent='';$('vfrom').value=iso(dateOf(0));$('vto').value='';$('vdlg').showModal()};
+$('vx').onclick=()=>$('vdlg').close();
+$('vform').addEventListener('submit',e=>{
+  e.preventDefault();
+  const a=$('vfrom').value,b=$('vto').value||a;
+  if(!a||b<a){$('vferr').textContent='Controlla le date: la fine non può precedere l\'inizio.';return}
+  const days=[];for(let d=new Date(a+'T12:00');iso(d)<=b&&days.length<90;d=addDays(d,1))days.push(iso(d));
+  if(iso(new Date(b+'T12:00'))>days[days.length-1]){$('vferr').textContent='Intervallo troppo lungo (massimo 90 giorni).';return}
+  days.forEach(di=>{S.forceSchool=S.forceSchool.filter(x=>x!==di);if(!festa(di)&&!S.noSchool.includes(di))S.noSchool.push(di)});
+  save();render();$('vdlg').close();toast(`Segnati ${days.length} giorni senza scuola`);
 });
 $('wprev').onclick=()=>{weekOff--;buildNav();render()};
 $('wnext').onclick=()=>{weekOff++;buildNav();render()};
