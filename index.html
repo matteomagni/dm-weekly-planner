@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Planner settimanale</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#3b6fd4">
 <meta name="claude:search" content="Planner settimanale per telefono, pensato per un ragazzo: si scorre con uno swipe tra i giorni da lunedì a domenica, con una barra in alto per saltare al giorno. Ogni giorno è diviso in mattina (scuola) e dopo scuola, con scuola, sport, studio e impegni in colori diversi, più una lista di cose da fare con scadenze. Stile pulito e colorato, simile a un'agenda.">
 <style>
 :root{--bg:#f6f5f1;--card:#fff;--ink:#1f2328;--mute:#6b7280;--line:#e5e3dc;
@@ -320,7 +324,7 @@ $('pager').innerHTML=GIORNI.map((g,d)=>`<section class="panel" id="p${d}" aria-l
     <div id="tlist"></div>
   </div>
   <div class="part"><div class="ph"><h3>Strumenti</h3></div>
-    <div class="tools"><button class="btn" id="copia">Copia la settimana come testo</button><button class="btn" id="vac">Segna vacanze scolastiche</button><button class="btn" id="codice">Codice di sincronizzazione</button><button class="btn" id="svuota">Svuota tutto</button></div>
+    <div class="tools"><button class="btn" id="copia">Copia la settimana come testo</button><button class="btn" id="vac">Segna vacanze scolastiche</button><button class="btn" id="codice">Codice di sincronizzazione</button><button class="btn" id="pushbtn" style="display:none">🔔 Attiva notifiche</button><button class="btn" id="svuota">Svuota tutto</button></div>
   </div>
 </section>`;
 
@@ -636,6 +640,47 @@ function scaricaIcs(list){
 }
 $('calall').onclick=()=>{const o=iso(new Date());scaricaIcs(S.exam.filter(e=>e.date>=o).sort((a,b)=>a.date.localeCompare(b.date)))};
 
+/* ---- notifiche push sul telefono ----
+   Il telefono si iscrive (service worker sw.js) e l'iscrizione va in public.planner_push, legata al codice di sincronizzazione.
+   La funzione Supabase promemoria-push, chiamata ogni ora da pg_cron, manda la notifica alle 18 per le verifiche
+   di domani e alle 7 per quelle di oggi. La chiave pubblica VAPID la fornisce la funzione stessa. */
+const FN_PUSH=CFG.url+'/functions/v1/promemoria-push';
+const pushOk='serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const b64u=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');return Uint8Array.from(atob(s+'='.repeat((4-s.length%4)%4)),c=>c.charCodeAt(0))};
+const pushReg=()=>navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready);
+async function salvaIscrizione(sub){
+  const r=await fetch(CFG.url+'/rest/v1/planner_push',{method:'POST',headers:H({'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'}),
+    body:JSON.stringify({endpoint:sub.endpoint,token:CFG.token,sub:sub.toJSON()})});
+  if(!r.ok)throw new Error('salvataggio iscrizione: '+r.status);
+}
+async function pushStato(){
+  const b=$('pushbtn');if(!pushOk){b.style.display='none';return}
+  b.style.display='';let on=false;
+  try{if(Notification.permission==='granted'){const reg=await navigator.serviceWorker.getRegistration();const sub=reg&&await reg.pushManager.getSubscription();
+    if(sub&&CFG.token){on=true;salvaIscrizione(sub).catch(()=>{})}}}catch(e){}
+  b.textContent=on?'🔕 Disattiva notifiche':'🔔 Attiva notifiche';b.dataset.on=on?'1':'';
+}
+$('pushbtn').onclick=async()=>{
+  const b=$('pushbtn');if(b.disabled)return;b.disabled=true;
+  try{
+    if(b.dataset.on){
+      const reg=await navigator.serviceWorker.getRegistration(),sub=reg&&await reg.pushManager.getSubscription();
+      if(sub){await fetch(`${CFG.url}/rest/v1/planner_push?endpoint=eq.${encodeURIComponent(sub.endpoint)}`,{method:'DELETE',headers:H({})}).catch(()=>{});await sub.unsubscribe()}
+      toast('Notifiche disattivate');
+    }else{
+      if(!CFG.token){toast('Prima inserisci il codice di sincronizzazione');return}
+      if(await Notification.requestPermission()!=='granted'){toast('Permesso negato: abilita le notifiche nelle impostazioni del browser');return}
+      const reg=await pushReg();
+      let sub=await reg.pushManager.getSubscription();
+      if(!sub){const {publicKey}=await (await fetch(FN_PUSH)).json();sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(publicKey)})}
+      await salvaIscrizione(sub);
+      await fetch(FN_PUSH,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({azione:'prova'})}).catch(()=>{});
+      toast('Notifiche attive: dovrebbe arrivarne una di prova');
+    }
+  }catch(e){toast('Non riesco ad attivare le notifiche: riprova con la connessione attiva')}
+  finally{b.disabled=false;pushStato()}
+};
+
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',2200)}
 $('copia').onclick=async()=>{
   let out='LA MIA SETTIMANA ('+$('wlabel').firstChild.textContent+')\n\n';
@@ -660,7 +705,7 @@ $('kform').addEventListener('submit',e=>{
   const v=$('kin').value.trim().replace(/^.*k=/,'');
   if(!/^[\w-]{32,}$/.test(v)){$('kst').textContent='Codice non valido: controlla di averlo copiato tutto.';return}
   try{localStorage.setItem('planner-token',v)}catch(x){}
-  CFG.token=v;synced=false;$('kdlg').close();status('Sincronizzazione…');pull();
+  CFG.token=v;synced=false;$('kdlg').close();status('Sincronizzazione…');pull();pushStato();
 });
 $('vac').onclick=()=>{$('vferr').textContent='';$('vfrom').value=iso(dateOf(0));$('vto').value='';$('vdlg').showModal()};
 $('vx').onclick=()=>$('vdlg').close();
@@ -681,6 +726,7 @@ render();
 goTo(todayIdx,false);
 status('Sincronizzazione…');
 pull();
+pushStato();
 </script>
 </body>
 </html>
