@@ -398,7 +398,17 @@ document.addEventListener('keydown',e=>{
 });
 
 /* ---- dialog impegno ---- */
-let editing=null;
+let editing=null,editingEx=null;
+// riaprendo una lezione si mostra la sua verifica/interrogazione: quella del giorno mostrato, altrimenti la prossima
+function exDaModificare(ev){
+  const oggi=iso(now),qui=exFor(ev)[0];
+  return qui||S.exam.filter(e=>e.ev===ev.id&&e.date>=oggi).sort((a,b)=>a.date.localeCompare(b.date))[0]||null;
+}
+function riempiEx(e){
+  editingEx=e?e.id:null;
+  $('xt').value=e?e.t:'';$('xn').value=e?e.note||'':'';$('xp').value=e&&e.p?e.p:'';$('xe').value=e&&e.e?e.e:'';
+  $('xwork').style.display=e?'':'none';$('xd').value=e?e.date:iso(dateOf(+$('fd').value));
+}
 function openDlg(ev,d,part){
   editing=ev?ev.id:null;
   $('dtitle').textContent=ev?'Modifica impegno':'Nuovo impegno';
@@ -408,7 +418,7 @@ function openDlg(ev,d,part){
   $('fs').value=ev?ev.s:(part==='m'?'08:00':'15:00');
   $('fe').value=ev?ev.e:(part==='m'?'09:00':'16:00');
   $('fdel').style.display=ev?'':'none';$('ferr').textContent='';
-  $('xt').value='';$('xn').value='';$('xp').value='';$('xe').value='';$('xwork').style.display='none';$('xd').value=iso(dateOf(+$('fd').value));
+  riempiEx(ev?exDaModificare(ev):null);
   refreshEx();
   $('dlg').showModal();$('fn').focus();
 }
@@ -479,7 +489,7 @@ function openPlan(ex,target){
   if(!r.k)sum+=' La data è troppo vicina: non c\'è tempo per pianificare prima.';
   else if(!planItems.length)sum+=' Non ho trovato spazi liberi prima della data.';
   else{
-    sum+=` Ti propongo ${planItems.length===1?'una sessione':planItems.length+' sessioni'} nei giorni più vicini alla ${tipoEx(ex.t).toLowerCase()}, al massimo ${fmtDur(MAX_GIORNO)} al giorno, saltando domeniche e festivi`;
+    sum+=` Ti propongo ${planItems.length===1?'una sessione':planItems.length+' sessioni'} nei giorni più vicini ${ex.t==='interr'?"all'interrogazione":'alla verifica'}, al massimo ${fmtDur(MAX_GIORNO)} al giorno, saltando domeniche e festivi`;
     sum+=r.manca?`. Mancano circa ${fmtDur(r.manca)}: valuta di ridurre altri impegni o di cominciare prima.`:'.';
   }
   $('psum').textContent=sum;
@@ -509,17 +519,18 @@ $('pok').onclick=()=>{
   sel.forEach(x=>S.ev.push(x));
   $('pdlg').close();
   if(!sel.length){toast('Nessuno slot aggiunto');return}
+  const nascosto=!!S.hide.studio;S.hide.studio=false;   // altrimenti gli slot aggiunti non si vedono
   save();
   // porta alla settimana e al giorno del primo slot, che può essere nelle settimane successive
   const primo=sel.reduce((a,b)=>a.date<b.date?a:b);
   weekOff=Math.round((new Date(primo.date+'T12:00')-addDays(now,-todayIdx))/864e5/7-primo.d/7);
   buildNav();render();goTo(primo.d,true);
-  toast(`Aggiunti ${sel.length} slot di studio, dal ${fmtDate(primo.date)}`);
+  toast(`Aggiunti ${sel.length} slot di studio, dal ${fmtDate(primo.date)}`+(nascosto?'. Ho rimesso visibile la categoria Studio':''));
 };
 
 $('exl').addEventListener('click',e=>{
   const b=e.target.closest('[data-xd]');if(!b)return;
-  S.exam=S.exam.filter(x=>x.id!==b.dataset.xd);save();refreshEx();render();
+  S.exam=S.exam.filter(x=>x.id!==b.dataset.xd);if(editingEx===b.dataset.xd)riempiEx(null);save();refreshEx();render();
 });
 $('exnext').addEventListener('click',e=>{
   const c=e.target.closest('[data-xcal]');if(c)return scaricaIcs([S.exam.find(x=>x.id===c.dataset.xcal)]);
@@ -540,10 +551,16 @@ $('form').addEventListener('submit',e=>{
   }
   let target;
   if(editing){target=S.ev.find(x=>x.id===editing);Object.assign(target,o);if(target.date)target.date=iso(dateOf(o.d))}else{target={id:uid(),...o};S.ev.push(target)}
-  let ex=null;
-  if(xt){ex={id:uid(),ev:target.id,date:$('xd').value,t:xt,note:$('xn').value.trim(),p:Math.max(0,+$('xp').value||0),e:Math.max(0,+$('xe').value||0)};S.exam.push(ex)}
+  let ex=null,piano=false;
+  const vecchio=editingEx&&S.exam.find(x=>x.id===editingEx);
+  if(xt){
+    const nuovo={ev:target.id,date:$('xd').value,t:xt,note:$('xn').value.trim(),p:Math.max(0,+$('xp').value||0),e:Math.max(0,+$('xe').value||0)};
+    // si propone il piano solo per una verifica nuova o se cambiano data, tipo, pagine o esercizi
+    piano=!vecchio||['date','t','p','e'].some(k=>vecchio[k]!==nuovo[k]);
+    if(vecchio){ex=Object.assign(vecchio,nuovo)}else{ex={id:uid(),...nuovo};S.exam.push(ex)}
+  }else if(vecchio){S.exam=S.exam.filter(x=>x!==vecchio)}   // tipo "nessuna": la verifica viene tolta
   save();render();$('dlg').close();
-  if(ex&&(ex.p||ex.e))openPlan(ex,target);
+  if(ex&&piano&&(ex.p||ex.e))openPlan(ex,target);
 });
 $('fdel').onclick=()=>{S.ev=S.ev.filter(x=>x.id!==editing);S.exam=S.exam.filter(x=>x.ev!==editing);save();render();$('dlg').close()};
 
