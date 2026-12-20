@@ -150,6 +150,19 @@ dialog h3{margin:0 0 12px}
     </div>
   </form>
 </dialog>
+<dialog id="kdlg">
+  <form class="f" id="kform" method="dialog">
+    <h3>Codice di sincronizzazione</h3>
+    <div class="sub" id="kst"></div>
+    <label>Incolla il codice (o l'intero link)
+      <input type="text" id="kin" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </label>
+    <div class="acts">
+      <button type="button" class="btn" id="kx">Annulla</button>
+      <button type="submit" class="btn p">Salva</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="pdlg">
   <div class="f">
     <h3 id="ptitle">Piano di studio</h3>
@@ -273,7 +286,7 @@ $('pager').innerHTML=GIORNI.map((g,d)=>`<section class="panel" id="p${d}" aria-l
     <div id="tlist"></div>
   </div>
   <div class="part"><div class="ph"><h3>Strumenti</h3></div>
-    <div class="tools"><button class="btn" id="copia">Copia la settimana come testo</button><button class="btn" id="svuota">Svuota tutto</button></div>
+    <div class="tools"><button class="btn" id="copia">Copia la settimana come testo</button><button class="btn" id="codice">Codice di sincronizzazione</button><button class="btn" id="svuota">Svuota tutto</button></div>
   </div>
 </section>`;
 
@@ -505,6 +518,15 @@ $('svuota').onclick=()=>{
   S.ev=[];S.todo=[];S.exam=[];save();render();sure=false;$('svuota').textContent='Svuota tutto';
 };
 
+$('codice').onclick=()=>{$('kst').textContent=CFG.token?'Un codice è già salvato su questo dispositivo. Incollandone un altro lo sostituisci.':'Nessun codice: i dati restano solo su questo dispositivo.';$('kin').value='';$('kdlg').showModal()};
+$('kx').onclick=()=>$('kdlg').close();
+$('kform').addEventListener('submit',e=>{
+  e.preventDefault();
+  const v=$('kin').value.trim().replace(/^.*k=/,'');
+  if(!/^[\w-]{32,}$/.test(v)){$('kst').textContent='Codice non valido: controlla di averlo copiato tutto.';return}
+  try{localStorage.setItem('planner-token',v)}catch(x){}
+  CFG.token=v;synced=false;$('kdlg').close();status('Sincronizzazione…');pull();
+});
 $('wprev').onclick=()=>{weekOff--;buildNav();render()};
 $('wnext').onclick=()=>{weekOff++;buildNav();render()};
 $('wlabel').onclick=()=>{weekOff=0;buildNav();render()};
