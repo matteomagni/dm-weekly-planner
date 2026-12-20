@@ -418,50 +418,41 @@ const hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2
 const fmtDur=m=>m>=60?`${Math.floor(m/60)} h${m%60?' '+m%60+' min':''}`:`${m} min`;
 const FINESTRE=d=>d===6?[[540,750],[900,1200]]:[[900,1260]];
 const finestre=(d,di)=>{const w=FINESTRE(d).slice();if(d!==6&&isOff(di))w.unshift([540,750]);return w};   // quando si può studiare (minuti dalla mezzanotte)
+const MAX_GIORNO=120;                     // minuti massimi di studio in un giorno (una sola sessione)
+const festivo=(d,di)=>d===6||!!festa(di); // domeniche e festività: niente studio proposto
 function suggest(ex,M,mat){
   const t0=new Date(now);t0.setHours(0,0,0,0);
   const te=new Date(ex.date+'T12:00');te.setHours(0,0,0,0);
   const days=[];for(let d=new Date(t0);d<te;d=addDays(d,1))days.push(new Date(d));
-  const k=days.length;
-  const n=Math.min(8,Math.max(2,Math.ceil(M/50)));
-  const dur=Math.min(75,Math.max(30,Math.round(M/n/5)*5));
-  const out={items:[],n,dur,k};
-  if(!k)return out;
-  const extra=[];
+  const out={items:[],k:days.length,manca:M};
   const nowMin=Math.ceil((now.getHours()*60+now.getMinutes()+30)/15)*15;
-  const slot=(day,di)=>{
-    const dIdx=(day.getDay()+6)%7;
-    const busy=S.ev.filter(x=>x.d===dIdx&&(!x.date||x.date===di)&&!(x.c==='scuola'&&!x.date&&isOff(di))).map(x=>[mins(x.s)-10,mins(x.e)+10])
-      .concat(extra.filter(x=>x.date===di).map(x=>[x.s-15,x.e+15])).sort((a,b)=>a[0]-b[0]);
+  // spazio libero più lungo del giorno (fino a "voglio" minuti), evitando lezioni, allenamenti e impegni
+  const slot=(dIdx,di,voglio)=>{
+    const busy=S.ev.filter(x=>x.d===dIdx&&(!x.date||x.date===di)&&!(x.c==='scuola'&&!x.date&&isOff(di))).map(x=>[mins(x.s)-10,mins(x.e)+10]).sort((a,b)=>a[0]-b[0]);
+    let best=null;
+    const prova=(a,b)=>{const st=Math.ceil(a/15)*15,len=Math.min(voglio,Math.floor((b-st)/15)*15);if(len>=30&&(!best||len>best.len))best={st,len}};
     for(const [ws0,we] of finestre(dIdx,di)){
       let cur=di===iso(t0)?Math.max(ws0,nowMin):ws0;
-      const fit=(a,b)=>{const st=Math.ceil(a/15)*15;return st+dur<=b?st:null};
       for(const [bs,be] of busy){
         if(be<=cur)continue;if(bs>=we)break;
-        if(bs>cur){const st=fit(cur,Math.min(bs,we));if(st!==null)return st}
+        if(bs>cur)prova(cur,Math.min(bs,we));
         cur=Math.max(cur,be);
       }
-      if(cur<we){const st=fit(cur,we);if(st!==null)return st}
+      if(cur<we)prova(cur,we);
+      if(best&&best.len===voglio)break;
     }
-    return null;
+    return best;
   };
-  for(let i=0;i<n;i++){
-    const base=Math.round(i*(k-1)/(n-1));
-    const order=[];for(let o=0;o<k;o++)[base-o,base+o].forEach(x=>{if(x>=0&&x<k&&!order.includes(x))order.push(x)});
-    let found=null;
-    for(const pass of [0,1]){
-      for(const idx of order){
-        const day=days[idx],di=iso(day);
-        if(pass===0&&extra.some(x=>x.date===di))continue;
-        const st=slot(day,di);
-        if(st!==null){found={day,di,st};break}
-      }
-      if(found)break;
-    }
-    if(!found)continue;
-    extra.push({date:found.di,s:found.st,e:found.st+dur});
-    out.items.push({id:uid(),d:(found.day.getDay()+6)%7,date:found.di,s:hm(found.st),e:hm(found.st+dur),n:`Studio ${mat} per ${tipoEx(ex.t).toLowerCase()} del ${ex.date.slice(8)}/${ex.date.slice(5,7)}`,c:'studio'});
+  // si parte dal giorno prima della verifica e si va indietro, una sessione al giorno
+  for(let i=days.length-1;i>=0&&out.manca>0;i--){
+    const day=days[i],di=iso(day),dIdx=(day.getDay()+6)%7;
+    if(festivo(dIdx,di))continue;
+    const voglio=Math.min(MAX_GIORNO,Math.max(30,Math.ceil(out.manca/15)*15));
+    const f=slot(dIdx,di,voglio);if(!f)continue;
+    out.manca-=f.len;
+    out.items.push({id:uid(),d:dIdx,date:di,s:hm(f.st),e:hm(f.st+f.len),n:`Studio ${mat} per ${tipoEx(ex.t).toLowerCase()} del ${ex.date.slice(8)}/${ex.date.slice(5,7)}`,c:'studio'});
   }
+  out.manca=Math.max(0,out.manca);
   out.items.sort((a,b)=>a.date.localeCompare(b.date)||a.s.localeCompare(b.s));
   return out;
 }
@@ -478,8 +469,8 @@ function openPlan(ex,target){
   if(!r.k)sum+=' La data è troppo vicina: non c\'è tempo per pianificare prima.';
   else if(!planItems.length)sum+=' Non ho trovato spazi liberi prima della data.';
   else{
-    sum+=` Ti propongo ${planItems.length} sessioni da ${r.dur} minuti negli spazi liberi`;
-    sum+=planItems.length<r.n?`, ma ne servirebbero ${r.n}: valuta di ridurre altri impegni o di cominciare prima.`:'.';
+    sum+=` Ti propongo ${planItems.length===1?'una sessione':planItems.length+' sessioni'} nei giorni più vicini alla ${tipoEx(ex.t).toLowerCase()}, al massimo ${fmtDur(MAX_GIORNO)} al giorno, saltando domeniche e festivi`;
+    sum+=r.manca?`. Mancano circa ${fmtDur(r.manca)}: valuta di ridurre altri impegni o di cominciare prima.`:'.';
   }
   $('psum').textContent=sum;
   // ogni slot proposto si può modificare (titolo, giorno, orario) prima di aggiungerlo
