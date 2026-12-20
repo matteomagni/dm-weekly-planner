@@ -9,11 +9,24 @@ Per provarla basta aprire il file nel browser.
 
 ## Dove vengono salvati i dati
 
-Nel `localStorage` del browser, sotto la chiave `planner-settimanale-v1`.
-- Restano sul dispositivo e nel browser in cui si usa l'app, non vanno su nessun server.
-- Non si sincronizzano tra telefono e computer.
-- Si perdono se si cancellano i dati del sito o si cambia browser.
-- Ogni indirizzo (origin) ha i propri dati: chi apre la pagina da un URL diverso parte da zero.
+Su Supabase (progetto "DM Weekly Planner", tabella `public.planner_state`, una riga con tutti i dati in JSON),
+e in copia nel `localStorage` del browser, così l'app funziona anche offline.
+
+- Nessun login: la riga è identificata da un codice segreto che **non è nel repository**.
+  Le regole RLS permettono lettura e scrittura solo a chi invia quel codice nell'header `x-planner-key`.
+- Il codice si inserisce una volta per dispositivo aprendo la pagina con `#k=CODICE` in fondo all'indirizzo:
+  la pagina lo salva nel browser e toglie il codice dall'indirizzo.
+  Senza codice l'app funziona, ma solo in locale.
+- L'indirizzo di Supabase e la chiave pubblica nel file sono pubblici per natura e non danno accesso ai dati senza il codice.
+- Ogni salvataggio viene inviato dopo meno di un secondo; all'apertura e al ritorno sulla pagina i dati vengono riletti.
+  Se si modifica da due dispositivi vince l'ultimo salvataggio.
+
+## Piano di studio
+
+Quando si inserisce una verifica o un'interrogazione si indicano pagine ed esercizi da fare.
+L'app stima il tempo (6 min a pagina, 10 min a esercizio, +20% per l'interrogazione) e propone sessioni
+negli spazi liberi prima della data, evitando lezioni, allenamenti e impegni, con un ripasso il giorno prima
+se possibile. Le costanti sono in `index.html` (`MIN_PAGINA`, `MIN_ESERCIZIO`, `FINESTRE`).
 
 ## Orario e dati iniziali
 

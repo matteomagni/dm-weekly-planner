@@ -7,9 +7,9 @@
 <meta name="claude:search" content="Planner settimanale per telefono, pensato per un ragazzo: si scorre con uno swipe tra i giorni da lunedì a domenica, con una barra in alto per saltare al giorno. Ogni giorno è diviso in mattina (scuola) e dopo scuola, con scuola, sport, studio e impegni in colori diversi, più una lista di cose da fare con scadenze. Stile pulito e colorato, simile a un'agenda.">
 <style>
 :root{--bg:#f6f5f1;--card:#fff;--ink:#1f2328;--mute:#6b7280;--line:#e5e3dc;
---scuola:#3b6fd4;--sport:#e8743b;--studio:#7c4dbd;--altro:#2f9e7a;--r:14px}
+--scuola:#3b6fd4;--sport:#e8743b;--studio:#7c4dbd;--fun:#d6407f;--altro:#2f9e7a;--r:14px}
 @media (prefers-color-scheme:dark){:root{--bg:#16171a;--card:#1f2125;--ink:#ececec;--mute:#9aa0a8;--line:#31343a;
---scuola:#6f9bf0;--sport:#f29a6b;--studio:#b08be6;--altro:#5cc7a0}}
+--scuola:#6f9bf0;--sport:#f29a6b;--studio:#b08be6;--fun:#f27aa8;--altro:#5cc7a0}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,Segoe UI,sans-serif}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
@@ -58,6 +58,7 @@ fieldset.ex legend{font-size:13px;color:var(--mute);padding:0 6px}
 <header>
   <h1>La mia settimana</h1>
   <div class="sub" id="oggi"></div>
+  <div class="sub" id="sync"></div>
   <div class="wk">
     <button class="btn" id="wprev" aria-label="Settimana precedente">‹</button>
     <button class="btn" id="wlabel" aria-label="Torna a questa settimana"></button>
@@ -135,6 +136,10 @@ dialog h3{margin:0 0 12px}
         <label>Tipo <select id="xt"><option value="">— nessuna —</option><option value="verifica">Verifica</option><option value="interr">Interrogazione</option></select></label>
         <label>Data <input type="date" id="xd"></label>
       </div>
+      <div class="row" id="xwork" style="display:none">
+        <label>Pagine da studiare <input type="number" id="xp" min="0" max="500" inputmode="numeric" placeholder="0"></label>
+        <label>Esercizi da fare <input type="number" id="xe" min="0" max="200" inputmode="numeric" placeholder="0"></label>
+      </div>
       <label>Nota (argomento) <input type="text" id="xn" placeholder="Es. capitoli 3 e 4"></label>
     </fieldset>
     <div class="err" id="ferr"></div>
@@ -145,17 +150,63 @@ dialog h3{margin:0 0 12px}
     </div>
   </form>
 </dialog>
+<dialog id="pdlg">
+  <div class="f">
+    <h3 id="ptitle">Piano di studio</h3>
+    <div class="sub" id="psum"></div>
+    <div class="exl" id="plist"></div>
+    <div class="acts">
+      <button type="button" class="btn" id="pskip">Salta</button>
+      <button type="button" class="btn p" id="pok">Aggiungi al planner</button>
+    </div>
+  </div>
+</dialog>
 <div class="toast" id="toast"></div>
 
 <script>
 const GIORNI=['Lunedì','Martedì','Mercoledì','Giovedì','Venerdì','Sabato','Domenica'];
 const BREVI=['Lun','Mar','Mer','Gio','Ven','Sab','Dom'];
-const CAT={scuola:{n:'Scuola'},sport:{n:'Sport'},studio:{n:'Studio'},altro:{n:'Impegni'}};
+const CAT={scuola:{n:'Scuola'},sport:{n:'Sport'},studio:{n:'Studio'},fun:{n:'Fun'},altro:{n:'Impegni'}};
 const KEY='planner-settimanale-v1';
 const FINE_SCUOLA='14:00'; // prima = mattina, dopo = dopo scuola
 let S={ev:[],todo:[],hide:{},exam:[]};
 try{const r=localStorage.getItem(KEY);if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const saveLocal=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const save=()=>{S.ts=Date.now();saveLocal();push()};
+
+/* ---- sincronizzazione con Supabase (nessun login) ----
+   Una riga in public.planner_state con id = TOKEN. Le regole RLS lasciano leggere e scrivere
+   solo a chi invia lo stesso TOKEN nell'header x-planner-key. Il TOKEN è come una password:
+   il codice NON sta nel repository: si inserisce una volta per dispositivo aprendo la pagina con #k=CODICE. */
+const CFG={url:'https://aoecxsfdbdorwrfhzitx.supabase.co',key:'sb_publishable_wub-F-UHgyx9vlwPPLYfFA_LRoJdgmb',token:''};
+try{
+  const m=/[#&]k=([\w-]{32,})/.exec(location.hash);
+  if(m){localStorage.setItem('planner-token',m[1]);try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}}
+  CFG.token=localStorage.getItem('planner-token')||'';
+}catch(e){}
+const H=x=>({apikey:CFG.key,'x-planner-key':CFG.token,...x});
+let synced=false,pt=0;
+const status=t=>{const el=document.getElementById('sync');if(el)el.textContent=t};
+function push(){if(!CFG.token)return;clearTimeout(pt);if(!synced){pt=setTimeout(pull,700);return}status('Salvataggio…');pt=setTimeout(doPush,700)}
+async function doPush(){
+  try{
+    const r=await fetch(CFG.url+'/rest/v1/planner_state',{method:'POST',headers:H({'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'}),body:JSON.stringify({id:CFG.token,data:S,updated_at:new Date().toISOString()})});
+    if(!r.ok)throw new Error(r.status);status('☁ Sincronizzato');
+  }catch(e){status('Offline: salvato solo su questo dispositivo')}
+}
+async function pull(){
+  if(!CFG.token){status('Sincronizzazione non attiva: apri il link con il codice');return}
+  try{
+    const r=await fetch(`${CFG.url}/rest/v1/planner_state?id=eq.${encodeURIComponent(CFG.token)}&select=data`,{headers:H({})});
+    if(!r.ok)throw new Error(r.status);
+    const j=await r.json(),rm=j[0]&&j[0].data;
+    if(rm&&rm.ts&&rm.ts>(S.ts||0)){
+      S=Object.assign({ev:[],todo:[],hide:{},exam:[]},rm);saveLocal();render();synced=true;status('☁ Sincronizzato');
+    }else{synced=true;await doPush()}
+  }catch(e){status('Offline: salvato solo su questo dispositivo')}
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')pull()});
+addEventListener('online',pull);
 const $=i=>document.getElementById(i);
 const uid=()=>Math.random().toString(36).slice(2,9);
 const now=new Date();
@@ -178,12 +229,12 @@ const ORARIO=[
 if(!S.orario){
   S.ev=S.ev.filter(x=>!(x.c==='scuola'&&x.n==='Scuola')&&!/\(esempio\)/.test(x.n));
   ORARIO.forEach(([d,h,n,m])=>S.ev.push({id:uid(),d,s:hh(h),e:hh(h+n),n:m,c:'scuola'}));
-  S.orario=1;save();
+  S.orario=1;saveLocal();
 }
 if(!S.calcio){
   [[1,'17:30','19:30'],[3,'17:30','19:00'],[4,'17:30','19:30']]
     .forEach(([d,s,e])=>S.ev.push({id:uid(),d,s,e,n:'Allenamento calcio',c:'sport'}));
-  S.calcio=1;save();
+  S.calcio=1;saveLocal();
 }
 
 /* ---- struttura: tab + pannelli (creati una volta) ---- */
@@ -206,8 +257,8 @@ function buildNav(){
 }
 $('pager').innerHTML=GIORNI.map((g,d)=>`<section class="panel" id="p${d}" aria-label="${g}">
   <h2 id="h${d}"></h2>
-  <div class="part"><div class="ph"><h3>Mattina · scuola</h3><button class="add" data-add="${d}" data-part="m">+ Aggiungi</button></div><div id="m${d}"></div></div>
-  <div class="part"><div class="ph"><h3>Dopo scuola</h3><button class="add" data-add="${d}" data-part="p">+ Aggiungi</button></div><div id="a${d}"></div></div>
+  <div class="part"><div class="ph"><h3>${d===6?'Mattina':'Mattina · scuola'}</h3><button class="add" data-add="${d}" data-part="m">+ Aggiungi</button></div><div id="m${d}"></div></div>
+  <div class="part"><div class="ph"><h3>${d===6?'Pomeriggio':'Dopo scuola'}</h3><button class="add" data-add="${d}" data-part="p">+ Aggiungi</button></div><div id="a${d}"></div></div>
   <div class="hint">${d<6?'Scorri di lato per il giorno dopo →':'Scorri di lato per la lista Da fare →'}</div>
 </section>`).join('')+`<section class="panel todo-wrap" id="p7" aria-label="Da fare">
   <h2>Da fare</h2>
@@ -232,16 +283,17 @@ selOpt($('tc'),Object.entries(CAT).map(([k,v])=>[k,v.n]));
 selOpt($('fd'),GIORNI.map((g,i)=>[i,g]));
 
 /* ---- disegno dei contenuti ---- */
+const vis=x=>!x.date||x.date===iso(dateOf(x.d));
 const exFor=x=>S.exam.filter(e=>e.ev===x.id&&e.date===iso(dateOf(x.d)));
 const card=x=>{const ex=exFor(x);
   return `<button class="ev" style="--c:${colorVar(x.c)}" data-id="${x.id}"><div class="t">${x.s}–${x.e}</div><div class="n">${esc(x.n)}${ex.map(e=>`<span class="badge ${e.t==='interr'?'i':''}">${tipoEx(e.t)}</span>`).join('')}</div>${ex.some(e=>e.note)?`<div class="t">${esc(ex.map(e=>e.note).filter(Boolean).join(' · '))}</div>`:''}</button>`};
 function render(){
-  const ore={};S.ev.forEach(x=>ore[x.c]=(ore[x.c]||0)+Math.max(0,mins(x.e)-mins(x.s)));
+  const ore={};S.ev.filter(vis).forEach(x=>ore[x.c]=(ore[x.c]||0)+Math.max(0,mins(x.e)-mins(x.s)));
   $('legend').innerHTML=Object.entries(CAT).map(([k,v])=>{
     const h=(ore[k]||0)/60;
     return `<div class="chip ${S.hide[k]?'off':''}" data-k="${k}" role="button" tabindex="0"><i style="background:${colorVar(k)}"></i>${v.n}<span>${h?h.toFixed(1).replace('.0','').replace('.',','):'0'} h</span></div>`}).join('');
   for(let d=0;d<7;d++){
-    const l=S.ev.filter(x=>x.d===d&&!S.hide[x.c]).sort((a,b)=>mins(a.s)-mins(b.s));
+    const l=S.ev.filter(x=>x.d===d&&!S.hide[x.c]&&vis(x)).sort((a,b)=>mins(a.s)-mins(b.s));
     const m=l.filter(x=>mins(x.s)<mins(FINE_SCUOLA)),a=l.filter(x=>mins(x.s)>=mins(FINE_SCUOLA));
     $('m'+d).innerHTML=m.length?m.map(card).join(''):'<div class="vuoto">Libero</div>';
     $('a'+d).innerHTML=a.length?a.map(card).join(''):'<div class="vuoto">Libero</div>';
@@ -250,7 +302,7 @@ function render(){
   const oggiS=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
   const up=S.exam.filter(e=>e.date>=oggiS).sort((a,b)=>a.date.localeCompare(b.date));
   $('exnext').innerHTML=up.length?up.map(e=>{const v=S.ev.find(x=>x.id===e.ev);
-    return `<div class="nx"><i style="width:10px;height:10px;border-radius:50%;background:${e.t==='interr'?'#b7791f':'#d64545'};flex:none"></i><span class="x"><b>${tipoEx(e.t)}</b> · ${v?esc(v.n):'?'}${e.note?' — '+esc(e.note):''}</span><span class="sub" style="white-space:nowrap">${fmtDate(e.date)}</span><button data-xdel="${e.id}" aria-label="Elimina">×</button></div>`}).join(''):'<div class="vuoto">Nessuna in programma. Toccala su una lezione per aggiungerla.</div>';
+    return `<div class="nx"><i style="width:10px;height:10px;border-radius:50%;background:${e.t==='interr'?'#b7791f':'#d64545'};flex:none"></i><span class="x"><b>${tipoEx(e.t)}</b> · ${v?esc(v.n):'?'}${e.note?' — '+esc(e.note):''}${e.p||e.e?' · '+(e.p?e.p+' pag.':'')+(e.p&&e.e?', ':'')+(e.e?e.e+' es.':''):''}</span><span class="sub" style="white-space:nowrap">${fmtDate(e.date)}</span><button data-xdel="${e.id}" aria-label="Elimina">×</button></div>`}).join(''):'<div class="vuoto">Nessuna in programma. Toccala su una lezione per aggiungerla.</div>';
   $('tlist').innerHTML=T.length?T.map(t=>{
     const late=t.d&&!t.done&&t.d<oggiS;
     const ds=t.d?new Date(t.d+'T12:00').toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'}):'';
@@ -282,12 +334,12 @@ function openDlg(ev,d,part){
   editing=ev?ev.id:null;
   $('dtitle').textContent=ev?'Modifica impegno':'Nuovo impegno';
   $('fn').value=ev?ev.n:'';
-  $('fc').value=ev?ev.c:(part==='m'?'scuola':'studio');
+  $('fc').value=ev?ev.c:(part==='m'&&d!==6?'scuola':'studio');
   $('fd').value=ev?ev.d:d;
   $('fs').value=ev?ev.s:(part==='m'?'08:00':'15:00');
   $('fe').value=ev?ev.e:(part==='m'?'09:00':'16:00');
   $('fdel').style.display=ev?'':'none';$('ferr').textContent='';
-  $('xt').value='';$('xn').value='';$('xd').value=iso(dateOf(+$('fd').value));
+  $('xt').value='';$('xn').value='';$('xp').value='';$('xe').value='';$('xwork').style.display='none';$('xd').value=iso(dateOf(+$('fd').value));
   refreshEx();
   $('dlg').showModal();$('fn').focus();
 }
@@ -297,7 +349,95 @@ function refreshEx(){
   $('exl').innerHTML=l.map(e=>`<div class="exr"><span>${tipoEx(e.t)} · ${fmtDate(e.date)}${e.note?' · '+esc(e.note):''}</span><button type="button" data-xd="${e.id}" aria-label="Elimina">×</button></div>`).join('');
 }
 $('fc').addEventListener('change',refreshEx);
+$('xt').addEventListener('change',()=>{$('xwork').style.display=$('xt').value?'':'none'});
 $('fd').addEventListener('change',()=>{$('xd').value=iso(dateOf(+$('fd').value))});
+
+/* ---- piano di studio suggerito ---- */
+const MIN_PAGINA=6,MIN_ESERCIZIO=10;      // minuti stimati
+const materia=n=>n.replace(/\s*\(.*\)\s*$/,'');
+const hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+const fmtDur=m=>m>=60?`${Math.floor(m/60)} h${m%60?' '+m%60+' min':''}`:`${m} min`;
+const FINESTRE=d=>d===6?[[540,750],[900,1200]]:[[900,1260]];   // quando si può studiare (minuti dalla mezzanotte)
+function suggest(ex,M,mat,teoShare){
+  const t0=new Date(now);t0.setHours(0,0,0,0);
+  const te=new Date(ex.date+'T12:00');te.setHours(0,0,0,0);
+  const days=[];for(let d=new Date(t0);d<te;d=addDays(d,1))days.push(new Date(d));
+  const k=days.length;
+  const n=Math.min(8,Math.max(2,Math.ceil(M/50)));
+  const dur=Math.min(75,Math.max(30,Math.round(M/n/5)*5));
+  const out={items:[],n,dur,k};
+  if(!k)return out;
+  const extra=[];
+  const nowMin=Math.ceil((now.getHours()*60+now.getMinutes()+30)/15)*15;
+  const slot=(day,di)=>{
+    const dIdx=(day.getDay()+6)%7;
+    const busy=S.ev.filter(x=>x.d===dIdx&&(!x.date||x.date===di)).map(x=>[mins(x.s)-10,mins(x.e)+10])
+      .concat(extra.filter(x=>x.date===di).map(x=>[x.s-15,x.e+15])).sort((a,b)=>a[0]-b[0]);
+    for(const [ws0,we] of FINESTRE(dIdx)){
+      let cur=di===iso(t0)?Math.max(ws0,nowMin):ws0;
+      const fit=(a,b)=>{const st=Math.ceil(a/15)*15;return st+dur<=b?st:null};
+      for(const [bs,be] of busy){
+        if(be<=cur)continue;if(bs>=we)break;
+        if(bs>cur){const st=fit(cur,Math.min(bs,we));if(st!==null)return st}
+        cur=Math.max(cur,be);
+      }
+      if(cur<we){const st=fit(cur,we);if(st!==null)return st}
+    }
+    return null;
+  };
+  let nTeo=Math.round((n-1)*teoShare);if(!ex.e)nTeo=n-1;if(!ex.p)nTeo=0;
+  for(let i=0;i<n;i++){
+    const base=Math.round(i*(k-1)/(n-1));
+    const order=[];for(let o=0;o<k;o++)[base-o,base+o].forEach(x=>{if(x>=0&&x<k&&!order.includes(x))order.push(x)});
+    let found=null;
+    for(const pass of [0,1]){
+      for(const idx of order){
+        const day=days[idx],di=iso(day);
+        if(pass===0&&extra.some(x=>x.date===di))continue;
+        const st=slot(day,di);
+        if(st!==null){found={day,di,st};break}
+      }
+      if(found)break;
+    }
+    if(!found)continue;
+    extra.push({date:found.di,s:found.st,e:found.st+dur});
+    const kind=i===n-1?'Ripasso':(ex.e&&ex.p?(i<nTeo?'Studio teoria':'Esercizi'):(ex.e?'Esercizi':'Studio'));
+    out.items.push({id:uid(),d:(found.day.getDay()+6)%7,date:found.di,s:hm(found.st),e:hm(found.st+dur),n:`${kind} ${mat}`,c:'studio'});
+  }
+  out.items.sort((a,b)=>a.date.localeCompare(b.date)||a.s.localeCompare(b.s));
+  return out;
+}
+let planItems=[];
+function openPlan(ex,target){
+  const mat=materia(target.n);
+  const pm=ex.p*MIN_PAGINA,em=ex.e*MIN_ESERCIZIO;
+  let M=pm+em;if(ex.t==='interr')M=Math.round(M*1.2);M=Math.max(30,M);
+  const r=suggest(ex,M,mat,(pm+em)?pm/(pm+em):1);
+  planItems=r.items;
+  $('ptitle').textContent=`Come prepararti: ${tipoEx(ex.t).toLowerCase()} di ${mat}`;
+  const lavoro=[ex.p?ex.p+' pagine':'',ex.e?ex.e+' esercizi':''].filter(Boolean).join(' e ');
+  let sum=`Per ${lavoro} stimo circa ${fmtDur(M)} di studio (${MIN_PAGINA} min a pagina, ${MIN_ESERCIZIO} min a esercizio${ex.t==='interr'?', più il ripasso a voce':''}).`;
+  if(!r.k)sum+=' La data è troppo vicina: non c\'è tempo per pianificare prima.';
+  else if(!planItems.length)sum+=' Non ho trovato spazi liberi prima della data.';
+  else{
+    sum+=` Ti propongo ${planItems.length} sessioni da ${r.dur} minuti negli spazi liberi`;
+    sum+=planItems.length<r.n?`, ma ne servirebbero ${r.n}: valuta di ridurre altri impegni o di cominciare prima.`:'.';
+  }
+  $('psum').textContent=sum;
+  $('plist').innerHTML=planItems.map((x,i)=>`<label class="exr"><input type="checkbox" checked data-pi="${i}" style="width:20px;height:20px;flex:none;padding:0"><span><b>${fmtDate(x.date)}</b> · ${x.s}–${x.e}<br>${esc(x.n)}</span></label>`).join('');
+  $('pok').style.display=planItems.length?'':'none';
+  $('pskip').textContent=planItems.length?'Salta':'Chiudi';
+  $('pdlg').showModal();
+}
+$('pskip').onclick=()=>$('pdlg').close();
+$('pok').onclick=()=>{
+  const sel=[...document.querySelectorAll('#plist [data-pi]')].filter(c=>c.checked).map(c=>planItems[+c.dataset.pi]);
+  sel.forEach(x=>S.ev.push(x));
+  if(sel.length){save();render()}
+  $('pdlg').close();
+  toast(sel.length?`Aggiunti ${sel.length} slot di studio`:'Nessuno slot aggiunto');
+};
+
 $('exl').addEventListener('click',e=>{
   const b=e.target.closest('[data-xd]');if(!b)return;
   S.exam=S.exam.filter(x=>x.id!==b.dataset.xd);save();refreshEx();render();
@@ -319,9 +459,11 @@ $('form').addEventListener('submit',e=>{
     if((new Date(dt+'T12:00').getDay()+6)%7!==o.d){$('ferr').textContent=`La data scelta non è un ${GIORNI[o.d].toLowerCase()}.`;return}
   }
   let target;
-  if(editing){target=S.ev.find(x=>x.id===editing);Object.assign(target,o)}else{target={id:uid(),...o};S.ev.push(target)}
-  if(xt)S.exam.push({id:uid(),ev:target.id,date:$('xd').value,t:xt,note:$('xn').value.trim()});
+  if(editing){target=S.ev.find(x=>x.id===editing);Object.assign(target,o);if(target.date)target.date=iso(dateOf(o.d))}else{target={id:uid(),...o};S.ev.push(target)}
+  let ex=null;
+  if(xt){ex={id:uid(),ev:target.id,date:$('xd').value,t:xt,note:$('xn').value.trim(),p:Math.max(0,+$('xp').value||0),e:Math.max(0,+$('xe').value||0)};S.exam.push(ex)}
   save();render();$('dlg').close();
+  if(ex&&(ex.p||ex.e))openPlan(ex,target);
 });
 $('fdel').onclick=()=>{S.ev=S.ev.filter(x=>x.id!==editing);S.exam=S.exam.filter(x=>x.ev!==editing);save();render();$('dlg').close()};
 
@@ -350,7 +492,7 @@ function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';set
 $('copia').onclick=async()=>{
   let out='LA MIA SETTIMANA ('+$('wlabel').firstChild.textContent+')\n\n';
   GIORNI.forEach((g,d)=>{
-    const l=S.ev.filter(x=>x.d===d).sort((a,b)=>mins(a.s)-mins(b.s));
+    const l=S.ev.filter(x=>x.d===d&&vis(x)).sort((a,b)=>mins(a.s)-mins(b.s));
     out+=g.toUpperCase()+'\n'+(l.length?l.map(x=>`  ${x.s}-${x.e}  ${x.n} (${CAT[x.c].n})${exFor(x).map(e=>' ** '+tipoEx(e.t).toUpperCase()+(e.note?': '+e.note:'')).join('')}`).join('\n'):'  libero')+'\n\n';
   });
   const open=S.todo.filter(t=>!t.done);
@@ -369,6 +511,8 @@ $('wlabel').onclick=()=>{weekOff=0;buildNav();render()};
 buildNav();
 render();
 goTo(todayIdx,false);
+status('Sincronizzazione…');
+pull();
 </script>
 </body>
 </html>
