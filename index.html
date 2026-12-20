@@ -507,9 +507,14 @@ $('pok').onclick=()=>{
     sel.push({...x,...o,d:(new Date(o.date+'T12:00').getDay()+6)%7});
   }
   sel.forEach(x=>S.ev.push(x));
-  if(sel.length){save();render()}
   $('pdlg').close();
-  toast(sel.length?`Aggiunti ${sel.length} slot di studio`:'Nessuno slot aggiunto');
+  if(!sel.length){toast('Nessuno slot aggiunto');return}
+  save();
+  // porta alla settimana e al giorno del primo slot, che può essere nelle settimane successive
+  const primo=sel.reduce((a,b)=>a.date<b.date?a:b);
+  weekOff=Math.round((new Date(primo.date+'T12:00')-addDays(now,-todayIdx))/864e5/7-primo.d/7);
+  buildNav();render();goTo(primo.d,true);
+  toast(`Aggiunti ${sel.length} slot di studio, dal ${fmtDate(primo.date)}`);
 };
 
 $('exl').addEventListener('click',e=>{
