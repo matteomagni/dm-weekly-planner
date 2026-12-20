@@ -5,6 +5,8 @@ Planner settimanale per telefono, per un ragazzo delle superiori. Italiano ovunq
 ## Struttura
 - `index.html`: tutta l'app (HTML, CSS e JS in un solo file, nessuna build, nessuna dipendenza).
 - `README.md`: descrizione per le persone.
+- `sw.js`, `manifest.webmanifest`, `icon-*.png`: notifiche push e installazione sulla schermata Home.
+- `supabase/`: funzione `promemoria-push` e migrazioni (già applicate al progetto, qui per riferimento).
 
 ## Come funziona
 - Stato in un oggetto `S`: `ev` (impegni settimanali ricorrenti, o singoli se hanno `date`), `todo`, `exam`
@@ -15,6 +17,10 @@ Planner settimanale per telefono, per un ragazzo delle superiori. Italiano ovunq
 - Piano di studio: `suggest()` e `openPlan()` stimano il tempo (`MIN_PAGINA`, `MIN_ESERCIZIO`) e cercano spazi liberi dentro `FINESTRE`.
 - Promemoria verifiche: `promemoria()` mostra in alto quelle dei prossimi `PREAVVISO_GIORNI` giorni; `scaricaIcs()` crea un file .ics
   con due avvisi (sera prima `AVVISO_SERA`, mattina `AVVISO_MATTINA`) da aggiungere al Calendario del telefono.
+- Notifiche push (Android/Chrome): pulsante "Attiva notifiche" → `sw.js` + iscrizione in `public.planner_push` (RLS col codice).
+  La funzione Supabase `promemoria-push` (sorgente in `supabase/functions/`, `verify_jwt` disattivato, fa i suoi controlli)
+  è chiamata ogni ora da pg_cron e invia alle 18 (verifiche di domani) e alle 7 (di oggi), ora di Roma.
+  Chiavi VAPID e segreto del cron stanno in `public.push_config` (nessuna policy: solo service role), mai nel repository.
 - Interfaccia: pagine affiancate con scorrimento (`#pager`), barra dei giorni in alto (`#nav`), settimana selezionabile con ‹ ›.
 
 ## Dati e sincronizzazione
