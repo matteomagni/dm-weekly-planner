@@ -379,6 +379,18 @@ function toggleOff(di){
 // visibile in un giorno preciso (di = 'AAAA-MM-GG', che deve cadere nel giorno della settimana x.d)
 const visIl=(x,di)=>x.date?x.date===di:!(x.c==='scuola'&&isOff(di));
 const vis=x=>visIl(x,iso(dateOf(x.d)));
+/* ---- niente impegni sovrapposti ----
+   Un impegno con data si confronta con quelli visibili quel giorno; uno settimanale con gli altri settimanali
+   dello stesso giorno e con quelli con data, da oggi in poi, che cadono in quel giorno della settimana.
+   Due impegni che si toccano (uno finisce quando l'altro inizia) vanno bene. */
+const siSovrappongono=(a,b)=>mins(a.s)<mins(b.e)&&mins(b.s)<mins(a.e);
+function conflitto(o,escludi,altri=[]){
+  const oggi=iso(now);
+  const cand=S.ev.filter(x=>x.id!==escludi&&x.d===o.d&&(o.date?visIl(x,o.date):(!x.date||x.date>=oggi)))
+    .concat(altri.filter(x=>x!==o&&x.date===o.date));
+  return cand.find(x=>siSovrappongono(o,x))||null;
+}
+const msgConflitto=x=>`Si sovrappone a "${x.n}" (${x.s}–${x.e}${x.date?', '+fmtDate(x.date):''}).`;
 const exFor=x=>S.exam.filter(e=>e.ev===x.id&&e.date===iso(dateOf(x.d)));
 const card=x=>{const ex=exFor(x);
   return `<button class="ev" style="--c:${colorVar(x.c)}" data-id="${x.id}"><div class="t">${x.s}–${x.e}</div><div class="n">${esc(x.n)}${ex.map(e=>`<span class="badge ${e.t==='interr'?'i':''}">${tipoEx(e.t)}</span>`).join('')}</div>${ex.some(e=>e.note)?`<div class="t">${esc(ex.map(e=>e.note).filter(Boolean).join(' · '))}</div>`:''}</button>`};
@@ -548,6 +560,7 @@ $('pok').onclick=()=>{
     if(mins(o.e)<=mins(o.s)){$('perr').textContent=`"${o.n}": l'ora di fine deve essere dopo l'inizio.`;return}
     sel.push({...x,...o,d:(new Date(o.date+'T12:00').getDay()+6)%7});
   }
+  for(const x of sel){const cf=conflitto(x,null,sel);if(cf){$('perr').textContent=`"${x.n}" del ${fmtDate(x.date)}: `+msgConflitto(cf);return}}
   sel.forEach(x=>S.ev.push(x));
   $('pdlg').close();
   if(!sel.length){toast('Nessuno slot aggiunto');return}
@@ -575,6 +588,9 @@ $('form').addEventListener('submit',e=>{
   if(mins($('fe').value)<=mins($('fs').value)){$('ferr').textContent="L'ora di fine deve essere dopo l'inizio.";return}
   const o={n:$('fn').value.trim(),c:$('fc').value,d:+$('fd').value,s:$('fs').value,e:$('fe').value};
   if(!o.n)return;
+  const prima=editing&&S.ev.find(x=>x.id===editing);
+  const cf=conflitto(prima&&prima.date?{...o,date:iso(dateOf(o.d))}:o,editing);
+  if(cf){$('ferr').textContent=msgConflitto(cf);return}
   const xt=o.c==='scuola'?$('xt').value:'';
   if(xt){
     const dt=$('xd').value;
