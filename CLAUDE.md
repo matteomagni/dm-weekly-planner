@@ -22,6 +22,8 @@ Planner settimanale per telefono, per un ragazzo delle superiori. Italiano ovunq
   è chiamata ogni ora da pg_cron e invia alle 18 (verifiche di domani) e alle 7 (di oggi), ora di Roma.
   Chiavi VAPID e segreto del cron stanno in `public.push_config` (nessuna policy: solo service role), mai nel repository.
 - Interfaccia: pagine affiancate con scorrimento (`#pager`), barra dei giorni in alto (`#nav`), settimana selezionabile con ‹ ›.
+- Vista mese (`#mese`, `renderMese()`): una riga per settimana, scelta con l'interruttore Settimana/Mese e ricordata in
+  `localStorage` (`planner-vista`); ‹ › cambiano mese. `visIl(x, data)` è la versione di `vis()` per una data qualsiasi.
 
 ## Dati e sincronizzazione
 - Copia locale in `localStorage` (chiave `planner-settimanale-v1`); copia online su Supabase.

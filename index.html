@@ -74,6 +74,25 @@ fieldset.ex legend{font-size:13px;color:var(--mute);padding:0 6px}
 .pm b{white-space:nowrap}
 .pm span{flex:1;overflow-wrap:anywhere}
 </style>
+<style>
+.vista{display:flex;background:var(--line);border-radius:10px;padding:3px;gap:3px;margin-top:10px}
+.vista button{flex:1;border:0;background:none;color:var(--ink);font:inherit;font-size:14px;padding:6px;border-radius:8px;cursor:pointer}
+.vista button.on{background:var(--card);font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+#mese{padding:10px 8px 40px}
+.mg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.mg .dh{text-align:center;font-size:11px;font-weight:700;color:var(--mute);padding:2px 0 4px}
+.cella{min-height:84px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:3px;display:flex;flex-direction:column;gap:2px;cursor:pointer;text-align:left;font:inherit;color:inherit;min-width:0;overflow:hidden}
+.cella.fuori{opacity:.4}
+.cella.off{background:color-mix(in srgb,#d64545 6%,var(--card))}
+.cella .gn{font-size:12px;font-weight:700;line-height:18px;width:20px;height:20px;text-align:center;border-radius:50%}
+.cella.off .gn{color:#d64545}
+.cella.oggi .gn{background:var(--sport);color:#fff}
+.mc{font-size:10px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:clip;border-left:3px solid var(--c);background:color-mix(in srgb,var(--c) 14%,var(--card));border-radius:3px;padding:1px 3px}
+.mc.vx{border-left-color:#d64545;background:#d64545;color:#fff;font-weight:700}
+.mc.vx.i{border-left-color:#b7791f;background:#b7791f}
+.mc.piu{border:0;background:none;color:var(--mute);padding:0 2px}
+[hidden]{display:none!important}
+</style>
 <header>
   <h1>La mia settimana</h1>
   <div class="sub" id="oggi"></div>
@@ -84,6 +103,7 @@ fieldset.ex legend{font-size:13px;color:var(--mute);padding:0 6px}
     <button class="btn" id="wlabel" aria-label="Torna a questa settimana"></button>
     <button class="btn" id="wnext" aria-label="Settimana successiva">›</button>
   </div>
+  <div class="vista" role="tablist" aria-label="Vista"><button id="vsett" class="on" role="tab">Settimana</button><button id="vmese" role="tab">Mese</button></div>
 </header>
 <nav class="nav" id="nav" aria-label="Giorni"></nav>
 <div class="legend" id="legend" aria-label="Categorie e ore settimanali"></div>
@@ -104,6 +124,7 @@ fieldset.ex legend{font-size:13px;color:var(--mute);padding:0 6px}
 .hint{text-align:center;color:var(--mute);font-size:12px;margin:2px 0 6px}
 </style>
 <div class="pager" id="pager"></div>
+<div id="mese" hidden></div>
 </div>
 
 <style>
@@ -355,11 +376,9 @@ function toggleOff(di){
   else{S.forceSchool=S.forceSchool.filter(x=>x!==di);if(!festa(di)&&!S.noSchool.includes(di))S.noSchool.push(di)}
   save();render();
 }
-const vis=x=>{
-  const di=iso(dateOf(x.d));
-  if(x.date)return x.date===di;
-  return !(x.c==='scuola'&&isOff(di));
-};
+// visibile in un giorno preciso (di = 'AAAA-MM-GG', che deve cadere nel giorno della settimana x.d)
+const visIl=(x,di)=>x.date?x.date===di:!(x.c==='scuola'&&isOff(di));
+const vis=x=>visIl(x,iso(dateOf(x.d)));
 const exFor=x=>S.exam.filter(e=>e.ev===x.id&&e.date===iso(dateOf(x.d)));
 const card=x=>{const ex=exFor(x);
   return `<button class="ev" style="--c:${colorVar(x.c)}" data-id="${x.id}"><div class="t">${x.s}–${x.e}</div><div class="n">${esc(x.n)}${ex.map(e=>`<span class="badge ${e.t==='interr'?'i':''}">${tipoEx(e.t)}</span>`).join('')}</div>${ex.some(e=>e.note)?`<div class="t">${esc(ex.map(e=>e.note).filter(Boolean).join(' · '))}</div>`:''}</button>`};
@@ -384,6 +403,7 @@ function render(){
     return `<div class="nx"><i style="width:10px;height:10px;border-radius:50%;background:${e.t==='interr'?'#b7791f':'#d64545'};flex:none"></i><span class="x"><b>${tipoEx(e.t)}</b> · ${v?esc(v.n):'?'}${e.note?' — '+esc(e.note):''}${e.p||e.e?' · '+(e.p?e.p+' pag.':'')+(e.p&&e.e?', ':'')+(e.e?e.e+' es.':''):''}</span><span class="sub" style="white-space:nowrap">${fmtDate(e.date)}</span><button class="cal" data-xcal="${e.id}" aria-label="Aggiungi al calendario">📅</button><button data-xdel="${e.id}" aria-label="Elimina">×</button></div>`}).join(''):'<div class="vuoto">Nessuna in programma. Toccala su una lezione per aggiungerla.</div>';
   $('calall').style.display=up.length?'':'none';
   promemoria(oggiS);
+  if(vistaMese)renderMese();
   $('tlist').innerHTML=T.length?T.map(t=>{
     const late=t.d&&!t.done&&t.d<oggiS;
     const ds=t.d?new Date(t.d+'T12:00').toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'}):'';
@@ -718,12 +738,60 @@ $('vform').addEventListener('submit',e=>{
   days.forEach(di=>{S.forceSchool=S.forceSchool.filter(x=>x!==di);if(!festa(di)&&!S.noSchool.includes(di))S.noSchool.push(di)});
   save();render();$('vdlg').close();toast(`Segnati ${days.length} giorni senza scuola`);
 });
-$('wprev').onclick=()=>{weekOff--;buildNav();render()};
-$('wnext').onclick=()=>{weekOff++;buildNav();render()};
-$('wlabel').onclick=()=>{weekOff=0;buildNav();render()};
+/* ---- vista mese: ogni riga è una settimana (da lunedì a domenica) ----
+   Le lezioni di scuola di un giorno sono raccolte in una sola etichetta "Scuola";
+   verifiche (rosso) e interrogazioni (ocra) col nome della materia. Toccando un giorno si apre quella settimana su quel giorno. */
+let vistaMese=false,meseOff=0;
+const MAX_ETICHETTE=3;
+const nomeBreve=n=>n.replace(/\s*\(.*?\)\s*/g,' ').trim();
+function renderMese(){
+  const m0=new Date(now.getFullYear(),now.getMonth()+meseOff,1,12);
+  const fine=new Date(m0.getFullYear(),m0.getMonth()+1,0,12);
+  const inizio=addDays(m0,-((m0.getDay()+6)%7));
+  const oggiS=iso(now);
+  let h=BREVI.map(b=>`<div class="dh">${b}</div>`).join('');
+  for(let g=inizio;g<=fine||(g.getDay()+6)%7!==0;g=addDays(g,1)){
+    const di=iso(g),d=(g.getDay()+6)%7,off=d<6&&isOff(di),fe=festa(di);
+    const l=S.ev.filter(x=>x.d===d&&!S.hide[x.c]&&visIl(x,di)).sort((a,b)=>mins(a.s)-mins(b.s));
+    const ex=S.exam.filter(e=>e.date===di).map(e=>{const v=S.ev.find(x=>x.id===e.ev);
+      return `<div class="mc vx ${e.t==='interr'?'i':''}" title="${tipoEx(e.t)}">${v?esc(nomeBreve(v.n)):tipoEx(e.t)}</div>`});
+    const sc=l.filter(x=>x.c==='scuola'),alt=l.filter(x=>x.c!=='scuola');
+    const et=[...ex,
+      ...(sc.length?[`<div class="mc" style="--c:var(--scuola)">Scuola</div>`]:[]),
+      ...(off&&fe?[`<div class="mc" style="--c:#d64545">${esc(fe)}</div>`]:[]),
+      ...alt.map(x=>`<div class="mc" style="--c:${colorVar(x.c)}">${esc(nomeBreve(x.n))}</div>`)];
+    const mostra=et.slice(0,MAX_ETICHETTE+(et.length===MAX_ETICHETTE+1?1:0));
+    h+=`<button class="cella ${g.getMonth()!==m0.getMonth()?'fuori':''} ${off||(d===6&&fe)?'off':''} ${di===oggiS?'oggi':''}" data-di="${di}" aria-label="${g.toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'})}"><span class="gn">${g.getDate()}</span>${mostra.join('')}${et.length>mostra.length?`<div class="mc piu">+${et.length-mostra.length}</div>`:''}</button>`;
+  }
+  $('mese').innerHTML=`<div class="mg">${h}</div>`;
+  const t=m0.toLocaleDateString('it-IT',{month:'long',year:'numeric'});
+  const p=meseOff===0?'Questo mese':meseOff===1?'Prossimo mese':meseOff===-1?'Mese scorso':'Tocca per tornare a oggi';
+  $('wlabel').innerHTML=`${t[0].toUpperCase()+t.slice(1)}<small>${p}</small>`;
+}
+function setVista(m){
+  vistaMese=m;
+  $('vsett').classList.toggle('on',!m);$('vmese').classList.toggle('on',m);
+  ['nav','legend','pager'].forEach(i=>$(i).hidden=m);$('mese').hidden=!m;
+  $('wprev').ariaLabel=m?'Mese precedente':'Settimana precedente';$('wnext').ariaLabel=m?'Mese successivo':'Settimana successiva';
+  try{localStorage.setItem('planner-vista',m?'mese':'settimana')}catch(e){}
+  if(m){const l=dateOf(0);meseOff=(l.getFullYear()-now.getFullYear())*12+l.getMonth()-now.getMonth();renderMese()}
+  else{buildNav();render();goTo(cur<0?todayIdx:cur,false)}
+}
+$('vsett').onclick=()=>setVista(false);
+$('vmese').onclick=()=>setVista(true);
+$('mese').addEventListener('click',e=>{
+  const c=e.target.closest('[data-di]');if(!c)return;
+  const g=new Date(c.dataset.di+'T12:00'),d=(g.getDay()+6)%7;
+  weekOff=Math.round((addDays(g,-d)-addDays(now,-todayIdx))/(7*864e5));
+  cur=-1;setVista(false);goTo(d,false);
+});
+$('wprev').onclick=()=>{if(vistaMese){meseOff--;renderMese();return}weekOff--;buildNav();render()};
+$('wnext').onclick=()=>{if(vistaMese){meseOff++;renderMese();return}weekOff++;buildNav();render()};
+$('wlabel').onclick=()=>{if(vistaMese){meseOff=0;renderMese();return}weekOff=0;buildNav();render()};
 buildNav();
 render();
 goTo(todayIdx,false);
+try{if(localStorage.getItem('planner-vista')==='mese')setVista(true)}catch(e){}
 status('Sincronizzazione…');
 pull();
 pushStato();
