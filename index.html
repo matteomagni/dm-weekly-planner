@@ -62,11 +62,19 @@ fieldset.ex legend{font-size:13px;color:var(--mute);padding:0 6px}
 .nx{display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
 .nx .x{flex:1;overflow-wrap:anywhere}
 .nx button{border:0;background:none;color:var(--mute);font-size:20px;cursor:pointer}
+.nx button.cal{font-size:17px;padding:0 2px}
+#promemoria{display:grid;gap:6px;margin-top:8px}
+#promemoria:empty{display:none}
+.pm{display:flex;gap:8px;align-items:center;width:100%;text-align:left;border:0;border-left:4px solid #d64545;background:color-mix(in srgb,#d64545 12%,var(--card));color:var(--ink);border-radius:9px;padding:8px 10px;font:inherit;font-size:14px;cursor:pointer}
+.pm.i{border-left-color:#b7791f;background:color-mix(in srgb,#b7791f 14%,var(--card))}
+.pm b{white-space:nowrap}
+.pm span{flex:1;overflow-wrap:anywhere}
 </style>
 <header>
   <h1>La mia settimana</h1>
   <div class="sub" id="oggi"></div>
   <div class="sub" id="sync"></div>
+  <div id="promemoria" aria-label="Promemoria verifiche"></div>
   <div class="wk">
     <button class="btn" id="wprev" aria-label="Settimana precedente">‹</button>
     <button class="btn" id="wlabel" aria-label="Torna a questa settimana"></button>
@@ -293,7 +301,7 @@ $('pager').innerHTML=GIORNI.map((g,d)=>`<section class="panel" id="p${d}" aria-l
   <div class="hint">${d<6?'Scorri di lato per il giorno dopo →':'Scorri di lato per la lista Da fare →'}</div>
 </section>`).join('')+`<section class="panel todo-wrap" id="p7" aria-label="Da fare">
   <h2>Da fare</h2>
-  <div class="part"><div class="ph"><h3>Prossime verifiche</h3></div><div id="exnext"></div></div>
+  <div class="part"><div class="ph"><h3>Prossime verifiche</h3><button class="add" id="calall">📅 Tutte nel calendario</button></div><div id="exnext"></div></div>
   <div class="part">
     <form class="tform" id="tform">
       <input type="text" id="tt" placeholder="Es. Verifica di matematica" required aria-label="Cosa fare">
@@ -361,7 +369,9 @@ function render(){
   const oggiS=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
   const up=S.exam.filter(e=>e.date>=oggiS).sort((a,b)=>a.date.localeCompare(b.date));
   $('exnext').innerHTML=up.length?up.map(e=>{const v=S.ev.find(x=>x.id===e.ev);
-    return `<div class="nx"><i style="width:10px;height:10px;border-radius:50%;background:${e.t==='interr'?'#b7791f':'#d64545'};flex:none"></i><span class="x"><b>${tipoEx(e.t)}</b> · ${v?esc(v.n):'?'}${e.note?' — '+esc(e.note):''}${e.p||e.e?' · '+(e.p?e.p+' pag.':'')+(e.p&&e.e?', ':'')+(e.e?e.e+' es.':''):''}</span><span class="sub" style="white-space:nowrap">${fmtDate(e.date)}</span><button data-xdel="${e.id}" aria-label="Elimina">×</button></div>`}).join(''):'<div class="vuoto">Nessuna in programma. Toccala su una lezione per aggiungerla.</div>';
+    return `<div class="nx"><i style="width:10px;height:10px;border-radius:50%;background:${e.t==='interr'?'#b7791f':'#d64545'};flex:none"></i><span class="x"><b>${tipoEx(e.t)}</b> · ${v?esc(v.n):'?'}${e.note?' — '+esc(e.note):''}${e.p||e.e?' · '+(e.p?e.p+' pag.':'')+(e.p&&e.e?', ':'')+(e.e?e.e+' es.':''):''}</span><span class="sub" style="white-space:nowrap">${fmtDate(e.date)}</span><button class="cal" data-xcal="${e.id}" aria-label="Aggiungi al calendario">📅</button><button data-xdel="${e.id}" aria-label="Elimina">×</button></div>`}).join(''):'<div class="vuoto">Nessuna in programma. Toccala su una lezione per aggiungerla.</div>';
+  $('calall').style.display=up.length?'':'none';
+  promemoria(oggiS);
   $('tlist').innerHTML=T.length?T.map(t=>{
     const late=t.d&&!t.done&&t.d<oggiS;
     const ds=t.d?new Date(t.d+'T12:00').toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'}):'';
@@ -507,6 +517,7 @@ $('exl').addEventListener('click',e=>{
   S.exam=S.exam.filter(x=>x.id!==b.dataset.xd);save();refreshEx();render();
 });
 $('exnext').addEventListener('click',e=>{
+  const c=e.target.closest('[data-xcal]');if(c)return scaricaIcs([S.exam.find(x=>x.id===c.dataset.xcal)]);
   const b=e.target.closest('[data-xdel]');if(!b)return;
   S.exam=S.exam.filter(x=>x.id!==b.dataset.xdel);save();render();
 });
@@ -552,6 +563,48 @@ $('tlist').addEventListener('click',e=>{
   const d=e.target.closest('[data-dt]');
   if(d){S.todo=S.todo.filter(x=>x.id!==d.dataset.dt);save();render()}
 });
+
+/* ---- promemoria verifiche e interrogazioni ----
+   1) nell'app: in alto compaiono le verifiche di oggi e dei prossimi PREAVVISO_GIORNI giorni;
+   2) sul telefono: il file .ics mette la verifica nel Calendario con due avvisi
+      (la sera prima alle AVVISO_SERA e la mattina alle AVVISO_MATTINA), così la notifica arriva anche ad app chiusa. */
+const PREAVVISO_GIORNI=3, AVVISO_SERA='18:00', AVVISO_MATTINA='07:00';
+function promemoria(oggiS){
+  const lim=iso(addDays(new Date(oggiS+'T12:00'),PREAVVISO_GIORNI));
+  const quando=s=>{const n=Math.round((new Date(s+'T12:00')-new Date(oggiS+'T12:00'))/864e5);return n===0?'Oggi':n===1?'Domani':`Tra ${n} giorni`};
+  $('promemoria').innerHTML=S.exam.filter(e=>e.date>=oggiS&&e.date<=lim).sort((a,b)=>a.date.localeCompare(b.date)).map(e=>{
+    const v=S.ev.find(x=>x.id===e.ev);
+    return `<button class="pm ${e.t==='interr'?'i':''}" data-pm="1"><b>${quando(e.date)}</b><span>${tipoEx(e.t)} · ${v?esc(v.n):'?'}${e.note?' — '+esc(e.note):''}</span></button>`}).join('');
+}
+$('promemoria').addEventListener('click',e=>{if(e.target.closest('[data-pm]'))goTo(7,true)});
+const icsTxt=s=>String(s).replace(/\\/g,'\\\\').replace(/[;,]/g,m=>'\\'+m).replace(/\r?\n/g,'\\n');
+const icsDt=(day,t)=>day.replace(/-/g,'')+'T'+t.replace(':','')+'00';
+function icsEvento(e){
+  const v=S.ev.find(x=>x.id===e.ev)||{n:'Lezione',s:'08:00',e:'09:00'};
+  const st=mins(v.s),stamp=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z';
+  const det=[e.note,e.p?e.p+' pagine da studiare':'',e.e?e.e+' esercizi da fare':''].filter(Boolean).join('\n');
+  const avviso=(min,txt)=>min>0?['BEGIN:VALARM','ACTION:DISPLAY',`DESCRIPTION:${icsTxt(txt)}`,`TRIGGER:-PT${min}M`,'END:VALARM']:[];
+  const tit=`${tipoEx(e.t)} di ${v.n}`;
+  return ['BEGIN:VEVENT',`UID:${e.id}@dm-weekly-planner`,`DTSTAMP:${stamp}`,
+    `DTSTART:${icsDt(e.date,v.s)}`,`DTEND:${icsDt(e.date,v.e)}`,`SUMMARY:${icsTxt(tit)}`,
+    ...(det?[`DESCRIPTION:${icsTxt(det)}`]:[]),
+    ...avviso(24*60-mins(AVVISO_SERA)+st,`Domani: ${tit}`),
+    ...avviso(st-mins(AVVISO_MATTINA),`Oggi: ${tit}`),
+    'END:VEVENT'];
+}
+function icsFile(list){
+  return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//DM Weekly Planner//IT','CALSCALE:GREGORIAN','METHOD:PUBLISH',
+    ...list.flatMap(icsEvento),'END:VCALENDAR'].join('\r\n')+'\r\n';
+}
+function scaricaIcs(list){
+  list=list.filter(Boolean);if(!list.length)return toast('Nessuna verifica da aggiungere');
+  const nome=list.length===1?`${list[0].t==='interr'?'interrogazione':'verifica'}-${list[0].date}.ics`:'verifiche.ics';
+  const url=URL.createObjectURL(new Blob([icsFile(list)],{type:'text/calendar;charset=utf-8'}));
+  const a=document.createElement('a');a.href=url;a.download=nome;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  toast('Aprilo e tocca "Aggiungi" per avere gli avvisi');
+}
+$('calall').onclick=()=>{const o=iso(new Date());scaricaIcs(S.exam.filter(e=>e.date>=o).sort((a,b)=>a.date.localeCompare(b.date)))};
 
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',2200)}
 $('copia').onclick=async()=>{

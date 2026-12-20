@@ -13,6 +13,8 @@ Planner settimanale per telefono, per un ragazzo delle superiori. Italiano ovunq
 - `vis(x)` decide se un impegno è visibile nella settimana mostrata (date singole, giorni senza scuola, festività).
 - Giorni senza scuola: festività italiane calcolate in `festa()` (Pasqua inclusa), più `S.noSchool` / `S.forceSchool` impostati dall'utente.
 - Piano di studio: `suggest()` e `openPlan()` stimano il tempo (`MIN_PAGINA`, `MIN_ESERCIZIO`) e cercano spazi liberi dentro `FINESTRE`.
+- Promemoria verifiche: `promemoria()` mostra in alto quelle dei prossimi `PREAVVISO_GIORNI` giorni; `scaricaIcs()` crea un file .ics
+  con due avvisi (sera prima `AVVISO_SERA`, mattina `AVVISO_MATTINA`) da aggiungere al Calendario del telefono.
 - Interfaccia: pagine affiancate con scorrimento (`#pager`), barra dei giorni in alto (`#nav`), settimana selezionabile con ‹ ›.
 
 ## Dati e sincronizzazione
