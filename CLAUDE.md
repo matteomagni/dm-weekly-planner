@@ -13,6 +13,7 @@ Planner settimanale per telefono, per un ragazzo delle superiori. Italiano ovunq
   (verifiche/interrogazioni legate a una lezione e a una data), `hide`, `noSchool`, `forceSchool`.
 - Gli impegni si ripetono ogni settimana per giorno (`d`: 0 = lunedì … 6 = domenica). Un impegno con `date` compare solo in quel giorno.
 - `vis(x)` decide se un impegno è visibile nella settimana mostrata (date singole, giorni senza scuola, festività).
+- Niente impegni sovrapposti: `conflitto()` blocca il salvataggio (dialog impegno e slot del piano di studio) se l'orario si accavalla con un altro impegno.
 - Giorni senza scuola: festività italiane calcolate in `festa()` (Pasqua inclusa), più `S.noSchool` / `S.forceSchool` impostati dall'utente.
 - Piano di studio: `suggest()` e `openPlan()` stimano il tempo (`MIN_PAGINA`, `MIN_ESERCIZIO`) e cercano spazi liberi dentro `FINESTRE`.
 - Promemoria verifiche: `promemoria()` mostra in alto quelle dei prossimi `PREAVVISO_GIORNI` giorni; `scaricaIcs()` crea un file .ics
