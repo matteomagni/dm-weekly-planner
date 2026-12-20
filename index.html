@@ -240,7 +240,7 @@ async function pull(){
     if(!r.ok)throw new Error(r.status);
     const j=await r.json(),rm=j[0]&&j[0].data;
     if(rm&&rm.ts&&rm.ts>(S.ts||0)){
-      S=Object.assign({ev:[],todo:[],hide:{},exam:[],noSchool:[],forceSchool:[]},rm);saveLocal();render();synced=true;status('☁ Sincronizzato');
+      S=Object.assign({ev:[],todo:[],hide:{},exam:[],noSchool:[],forceSchool:[]},rm);const mig=aggiornaCalcio();saveLocal();render();synced=true;status('☁ Sincronizzato');if(mig)await doPush();
     }else{synced=true;await doPush()}
   }catch(e){status('Offline: salvato solo su questo dispositivo')}
 }
@@ -270,11 +270,19 @@ if(!S.orario){
   ORARIO.forEach(([d,h,n,m])=>S.ev.push({id:uid(),d,s:hh(h),e:hh(h+n),n:m,c:'scuola'}));
   S.orario=1;saveLocal();
 }
+// allenamenti di calcio: dalle 16 alle 20:30, viaggio compreso
+const CALCIO_ORARIO=['16:00','20:30'];
 if(!S.calcio){
-  [[1,'17:30','19:30'],[3,'17:30','19:00'],[4,'17:30','19:30']]
-    .forEach(([d,s,e])=>S.ev.push({id:uid(),d,s,e,n:'Allenamento calcio',c:'sport'}));
-  S.calcio=1;saveLocal();
+  [1,3,4].forEach(d=>S.ev.push({id:uid(),d,s:CALCIO_ORARIO[0],e:CALCIO_ORARIO[1],n:'Allenamento calcio',c:'sport'}));
+  S.calcio=2;saveLocal();
 }
+// dati salvati con i vecchi orari (S.calcio = 1): una sola volta si passa a 16:00–20:30
+function aggiornaCalcio(){
+  if(S.calcio!==1)return false;
+  S.ev.forEach(x=>{if(x.n==='Allenamento calcio'&&!x.date){x.s=CALCIO_ORARIO[0];x.e=CALCIO_ORARIO[1]}});
+  S.calcio=2;return true;
+}
+if(aggiornaCalcio())saveLocal();
 
 /* ---- struttura: tab + pannelli (creati una volta) ---- */
 let weekOff=0;

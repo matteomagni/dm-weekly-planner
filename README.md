@@ -34,3 +34,4 @@ Le costanti sono in `index.html` (`MIN_PAGINA`, `MIN_ESERCIZIO`, `MAX_GIORNO`, `
 
 L'orario scolastico e gli allenamenti di calcio sono inseriti la prima volta che la pagina si apre
 (array `ORARIO` e blocco `S.calcio` in `index.html`).
+Gli allenamenti di calcio vanno dalle 16:00 alle 20:30, viaggio compreso (`CALCIO_ORARIO`).
