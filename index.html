@@ -22,18 +22,20 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-app
 <body>
 <style>
 .wrap{max-width:640px;margin:auto}
-header{padding:14px 16px 6px}
+header{padding:12px 14px 4px}
 h1{font-size:20px;margin:0}
 .sub{color:var(--mute);font-size:13px}
-.nav{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:6px;overflow-x:auto;padding:8px 12px;scrollbar-width:none;border-bottom:1px solid var(--line)}
+.barra{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:6px 8px;transition:box-shadow .2s}
+.barra.su{box-shadow:0 4px 14px rgba(0,0,0,.08)}
+.nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr)) minmax(0,1.15fr);gap:4px;margin-top:6px}
 .nav::-webkit-scrollbar{display:none}
-.tab{flex:1 0 auto;min-width:46px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:6px 8px;font:inherit;cursor:pointer;text-align:center;line-height:1.15}
+.tab{min-width:0;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:4px 0;font:inherit;cursor:pointer;text-align:center;line-height:1.15}
 .tab small{display:block;color:var(--mute);font-size:11px}
 .tab b{font-size:15px}
 .tab.today small{color:var(--sport);font-weight:700}
 .tab.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .tab.on small{color:inherit;opacity:.8}
-.tab.todo-t{padding:6px 12px}
+.tab.todo-t b{display:inline-block;min-width:20px}
 .legend{display:flex;gap:6px;overflow-x:auto;padding:10px 12px 2px;scrollbar-width:none}
 .legend::-webkit-scrollbar{display:none}
 .chip{flex:none;display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:13px;cursor:pointer;user-select:none}
@@ -44,9 +46,9 @@ h1{font-size:20px;margin:0}
 <style>.tab.off:not(.on) b{color:#d64545}</style>
 <div class="wrap">
 <style>
-.wk{display:flex;align-items:center;gap:8px;margin-top:10px}
-.wk .btn{padding:6px 14px}
-#wlabel{flex:1;text-align:center;line-height:1.2;font-weight:700;font-size:15px}
+.wk{display:flex;align-items:center;gap:4px}
+.wk .btn{padding:0;width:36px;height:38px;font-size:20px;line-height:1}
+.wk #wlabel{flex:1;width:auto;min-width:0;padding:0 4px;border:0;background:none;text-align:center;line-height:1.15;font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #wlabel small{display:block;font-weight:400;color:var(--mute);font-size:11px}
 .badge{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:#d64545;color:#fff;margin-left:6px;vertical-align:1px}
 .badge.i{background:#b7791f}
@@ -75,8 +77,8 @@ fieldset.ex legend{font-size:13px;color:var(--mute);padding:0 6px}
 .pm span{flex:1;overflow-wrap:anywhere}
 </style>
 <style>
-.vista{display:flex;background:var(--line);border-radius:10px;padding:3px;gap:3px;margin-top:10px}
-.vista button{flex:1;border:0;background:none;color:var(--ink);font:inherit;font-size:14px;padding:6px;border-radius:8px;cursor:pointer}
+.vista{display:flex;flex:none;background:var(--line);border-radius:10px;padding:3px;gap:2px}
+.vista button{border:0;background:none;color:var(--ink);font:inherit;font-size:13px;padding:6px 10px;border-radius:8px;cursor:pointer}
 .vista button.on{background:var(--card);font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.12)}
 #mese{padding:10px 8px 40px}
 .mg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
@@ -98,14 +100,17 @@ fieldset.ex legend{font-size:13px;color:var(--mute);padding:0 6px}
   <div class="sub" id="oggi"></div>
   <div class="sub" id="sync"></div>
   <div id="promemoria" aria-label="Promemoria verifiche"></div>
+</header>
+<!-- barra fissa in alto: settimana/mese, frecce e giorni restano visibili mentre si scorre -->
+<div class="barra" id="barra">
   <div class="wk">
     <button class="btn" id="wprev" aria-label="Settimana precedente">‹</button>
     <button class="btn" id="wlabel" aria-label="Torna a questa settimana"></button>
     <button class="btn" id="wnext" aria-label="Settimana successiva">›</button>
+    <div class="vista" role="tablist" aria-label="Vista"><button id="vsett" class="on" role="tab" aria-label="Settimana">Sett.</button><button id="vmese" role="tab">Mese</button></div>
   </div>
-  <div class="vista" role="tablist" aria-label="Vista"><button id="vsett" class="on" role="tab">Settimana</button><button id="vmese" role="tab">Mese</button></div>
-</header>
-<nav class="nav" id="nav" aria-label="Giorni"></nav>
+  <nav class="nav" id="nav" aria-label="Giorni"></nav>
+</div>
 <div class="legend" id="legend" aria-label="Categorie e ore settimanali"></div>
 
 <style>
@@ -319,7 +324,8 @@ const fmtDate=s=>new Date(s+'T12:00').toLocaleDateString('it-IT',{weekday:'short
 const tipoEx=t=>t==='interr'?'Interrogazione':'Verifica';
 function buildNav(){
   $('nav').innerHTML=GIORNI.map((g,d)=>`<button class="tab ${d===todayIdx&&weekOff===0?'today':''} ${festa(iso(dateOf(d)))?'off':''}" data-go="${d}"><small>${BREVI[d]}</small><b>${dateOf(d).getDate()}</b></button>`).join('')+
-    `<button class="tab todo-t" data-go="7"><small>Lista</small><b>Da fare</b></button>`;
+    `<button class="tab todo-t" data-go="7" aria-label="Lista Da fare"><small>Lista</small><b id="ntodo">✓</b></button>`;
+  contaTodo();
   GIORNI.forEach((g,d)=>{const x=dateOf(d);const fe=festa(iso(x));$('h'+d).textContent=`${g} ${x.getDate()} ${mese(x)}`+(fe?' · '+fe:'')+(weekOff===0&&d===todayIdx?' · oggi':'')});
   const a=dateOf(0),b=dateOf(6);
   const dates=a.getMonth()===b.getMonth()?`${a.getDate()}–${b.getDate()} ${mese(b)}`:`${a.getDate()} ${mese(a)} – ${b.getDate()} ${mese(b)}`;
@@ -394,7 +400,10 @@ const msgConflitto=x=>`Si sovrappone a "${x.n}" (${x.s}–${x.e}${x.date?', '+fm
 const exFor=x=>S.exam.filter(e=>e.ev===x.id&&e.date===iso(dateOf(x.d)));
 const card=x=>{const ex=exFor(x);
   return `<button class="ev" style="--c:${colorVar(x.c)}" data-id="${x.id}"><div class="t">${x.s}–${x.e}</div><div class="n">${esc(x.n)}${ex.map(e=>`<span class="badge ${e.t==='interr'?'i':''}">${tipoEx(e.t)}</span>`).join('')}</div>${ex.some(e=>e.note)?`<div class="t">${esc(ex.map(e=>e.note).filter(Boolean).join(' · '))}</div>`:''}</button>`};
+// numero di cose ancora da fare, mostrato nella linguetta "Lista" della barra
+function contaTodo(){const n=S.todo.filter(t=>!t.done).length,b=$('ntodo');if(b)b.textContent=n||'✓'}
 function render(){
+  contaTodo();
   const ore={};S.ev.filter(vis).forEach(x=>ore[x.c]=(ore[x.c]||0)+Math.max(0,mins(x.e)-mins(x.s)));
   $('legend').innerHTML=Object.entries(CAT).map(([k,v])=>{
     const h=(ore[k]||0)/60;
@@ -433,7 +442,12 @@ function setActive(i){
 let raf=0;
 pager.addEventListener('scroll',()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>setActive(Math.round(pager.scrollLeft/pager.clientWidth)))},{passive:true});
 function goTo(i,smooth){pager.scrollTo({left:i*pager.clientWidth,behavior:smooth?'smooth':'auto'});setActive(i)}
-$('nav').addEventListener('click',e=>{const t=e.target.closest('[data-go]');if(t)goTo(+t.dataset.go,true)});
+// toccando un giorno quando si è scesi in basso, si torna all'inizio del giorno (sotto la barra)
+const inizioBarra=()=>$('barra').parentNode.querySelector('header').offsetHeight;
+$('nav').addEventListener('click',e=>{const t=e.target.closest('[data-go]');if(!t)return;goTo(+t.dataset.go,true);
+  if(scrollY>inizioBarra())scrollTo({top:inizioBarra(),behavior:'smooth'})});
+// ombra sotto la barra quando è "attaccata" in alto
+addEventListener('scroll',()=>$('barra').classList.toggle('su',scrollY>inizioBarra()+2),{passive:true});
 addEventListener('resize',()=>{if(cur>=0)goTo(cur,false)});
 document.addEventListener('keydown',e=>{
   if($('dlg').open||/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))return;
@@ -787,7 +801,7 @@ function renderMese(){
 function setVista(m){
   vistaMese=m;
   $('vsett').classList.toggle('on',!m);$('vmese').classList.toggle('on',m);
-  ['nav','legend','pager'].forEach(i=>$(i).hidden=m);$('mese').hidden=!m;
+  ['nav','legend','pager'].forEach(i=>$(i).hidden=m);$('barra').classList.toggle('mese',m);$('mese').hidden=!m;
   $('wprev').ariaLabel=m?'Mese precedente':'Settimana precedente';$('wnext').ariaLabel=m?'Mese successivo':'Settimana successiva';
   try{localStorage.setItem('planner-vista',m?'mese':'settimana')}catch(e){}
   if(m){const l=dateOf(0);meseOff=(l.getFullYear()-now.getFullYear())*12+l.getMonth()-now.getMonth();renderMese()}

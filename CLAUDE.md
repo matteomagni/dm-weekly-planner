@@ -22,7 +22,8 @@ Planner settimanale per telefono, per un ragazzo delle superiori. Italiano ovunq
   La funzione Supabase `promemoria-push` (sorgente in `supabase/functions/`, `verify_jwt` disattivato, fa i suoi controlli)
   è chiamata ogni ora da pg_cron e invia alle 15 (verifiche tra 1, 2 e 3 giorni) e alle 7 (di oggi), ora di Roma.
   Chiavi VAPID e segreto del cron stanno in `public.push_config` (nessuna policy: solo service role), mai nel repository.
-- Interfaccia: pagine affiancate con scorrimento (`#pager`), barra dei giorni in alto (`#nav`), settimana selezionabile con ‹ ›.
+- Interfaccia: pagine affiancate con scorrimento (`#pager`). Barra fissa in alto (`#barra`, sticky) con ‹ settimana ›,
+  interruttore Sett./Mese e i 7 giorni + "Lista" (numero di cose da fare aperte, `contaTodo()`) tutti visibili senza scorrere (`#nav`).
 - Vista mese (`#mese`, `renderMese()`): una riga per settimana, scelta con l'interruttore Settimana/Mese e ricordata in
   `localStorage` (`planner-vista`); ‹ › cambiano mese. `visIl(x, data)` è la versione di `vis()` per una data qualsiasi.
 
